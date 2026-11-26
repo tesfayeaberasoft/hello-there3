@@ -171,27 +171,36 @@ function SchoolForm({ school, onClose }: { school?: School | undefined; onClose:
   const slugErr = errors["slug"] === "format" ? s.errors["slugFormat"] : err(errors["slug"]);
   return (
     <Dialog open onOpenChange={(o) => !o && !saving && !imageBusy && onClose()}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>{school ? s.editSchool : s.registerSchool}</DialogTitle></DialogHeader>
-        <div className="space-y-3">
-          <Field label={s.schoolName} htmlFor="sc-name" error={err(errors["schoolName"])}><Input id="sc-name" value={v.schoolName} onChange={set("schoolName")} /></Field>
-          <Field label={s.slug} htmlFor="sc-slug" error={slugErr} hint={s.slugHint}>
-            <div className="flex gap-2">
-              <Input id="sc-slug" value={v.slug} onChange={set("slug")} />
-              <Button type="button" variant="outline" onClick={() => setV((p) => ({ ...p, slug: suggestSlug(p, schools.filter((x) => x.id !== school?.id)) }))}>
-                <Wand2 className="mr-1 h-4 w-4" />{s.suggestSlug}
-              </Button>
-            </div>
-          </Field>
-          <Field label={s.location} htmlFor="sc-loc" error={err(errors["location"])}><Input id="sc-loc" value={v.location} onChange={set("location")} /></Field>
-          <Field label={s.phone} htmlFor="sc-phone" error={err(errors["phone"])}><Input id="sc-phone" value={v.phone} onChange={set("phone")} /></Field>
-          <Field label={s.email} htmlFor="sc-email" optional error={err(errors["email"])}><Input id="sc-email" type="email" value={v.email} onChange={set("email")} /></Field>
-          {(["logo_url", "login_bg_url"] as const).map((kind) => <BrandingImageInput key={kind} schoolId={schoolId} kind={kind} value={images[kind]} disabled={saving || imageBusy} onBusy={setImageBusy} onChange={(value) => setImages((previous) => ({ ...previous, [kind]: value }))} />)}
-          {saveError && <p role="alert" className="text-sm text-destructive">{saveError}</p>}
+      <DialogContent
+        fixedBody
+        overlayClassName="overflow-y-auto p-3 sm:p-6"
+        className="mx-auto flex max-h-[90vh] w-full max-w-2xl flex-col gap-0 overflow-hidden p-0"
+        sheetClassName="mx-auto max-h-[90vh] w-full max-w-2xl overflow-hidden p-0"
+      >
+        <DialogHeader className="mb-0 shrink-0 border-b px-4 py-4 pr-14 sm:px-6">
+          <DialogTitle>{school ? s.editSchool : s.registerSchool}</DialogTitle>
+        </DialogHeader>
+        <div data-testid="school-form-body" className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+            <Field className="min-w-0" label={s.schoolName} htmlFor="sc-name" error={err(errors["schoolName"])}><Input id="sc-name" value={v.schoolName} onChange={set("schoolName")} /></Field>
+            <Field className="min-w-0" label={s.slug} htmlFor="sc-slug" error={slugErr} hint={s.slugHint}>
+              <div className="grid grid-cols-[minmax(0,1fr)_auto] gap-2">
+                <Input id="sc-slug" className="min-w-0" value={v.slug} onChange={set("slug")} />
+                <Button type="button" variant="outline" className="shrink-0 px-2.5 sm:px-4" onClick={() => setV((p) => ({ ...p, slug: suggestSlug(p, schools.filter((x) => x.id !== school?.id)) }))}>
+                  <Wand2 className="h-4 w-4" />{s.suggestSlug}
+                </Button>
+              </div>
+            </Field>
+            <Field className="min-w-0" label={s.location} htmlFor="sc-loc" error={err(errors["location"])}><Input id="sc-loc" value={v.location} onChange={set("location")} /></Field>
+            <Field className="min-w-0" label={s.phone} htmlFor="sc-phone" error={err(errors["phone"])}><Input id="sc-phone" value={v.phone} onChange={set("phone")} /></Field>
+            <Field className="min-w-0 sm:col-span-2" label={s.email} htmlFor="sc-email" optional error={err(errors["email"])}><Input id="sc-email" type="email" value={v.email} onChange={set("email")} /></Field>
+            {(["logo_url", "login_bg_url"] as const).map((kind) => <BrandingImageInput key={kind} schoolId={schoolId} kind={kind} value={images[kind]} disabled={saving || imageBusy} onBusy={setImageBusy} onChange={(value) => setImages((previous) => ({ ...previous, [kind]: value }))} />)}
+            {saveError && <p role="alert" className="text-sm text-destructive sm:col-span-2">{saveError}</p>}
+          </div>
         </div>
-        <DialogFooter className="gap-2">
-          <Button variant="outline" disabled={saving || imageBusy} onClick={onClose}>{s.cancel}</Button>
-          <Button disabled={saving || imageBusy} onClick={() => void save()}>{saving ? t.labels.loading : s.save}</Button>
+        <DialogFooter data-testid="school-form-footer" className="grid shrink-0 grid-cols-2 gap-2 border-t bg-card px-4 py-3 sm:flex sm:px-6">
+          <Button className="tap" variant="outline" disabled={saving || imageBusy} onClick={onClose}>{t.actions.cancel}</Button>
+          <Button className="tap" disabled={saving || imageBusy} onClick={() => void save()}>{saving ? t.labels.loading : s.save}</Button>
         </DialogFooter>
       </DialogContent>
     </Dialog>

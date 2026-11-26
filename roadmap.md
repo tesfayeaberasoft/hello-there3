@@ -1,5 +1,7 @@
 # SSMS Roadmap
 
+- [x] Make Register/Edit School modals viewport-safe with fixed actions, scrollable fields, responsive columns, and device verification
+
 - [x] Unify every tenant login into the Woliso two-column layout with isolated logo/background rendering and regression verification
 
 - [ ] Add compressed per-school logo/background uploads, isolated IndexedDB persistence, login/header display, and regression verification

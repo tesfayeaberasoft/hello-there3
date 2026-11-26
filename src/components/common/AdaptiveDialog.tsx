@@ -36,12 +36,17 @@ export function Dialog({ children, open, defaultOpen, onOpenChange, modal }: Roo
   );
 }
 
-export const DialogContent = React.forwardRef<HTMLDivElement, React.ComponentPropsWithoutRef<typeof Base.DialogContent>>(
-  ({ className, children, ...props }, ref) => {
+type AdaptiveDialogContentProps = React.ComponentPropsWithoutRef<typeof Base.DialogContent> & {
+  fixedBody?: boolean;
+  sheetClassName?: string;
+};
+
+export const DialogContent = React.forwardRef<HTMLDivElement, AdaptiveDialogContentProps>(
+  ({ className, children, overlayClassName, fixedBody = false, sheetClassName, ...props }, ref) => {
     const sheet = React.useContext(SheetMode);
     if (!sheet) {
       return (
-        <Base.DialogContent ref={ref} className={cn("rounded-2xl border-border bg-card shadow-lift sm:rounded-2xl", className)} {...props}>
+        <Base.DialogContent ref={ref} {...(overlayClassName ? { overlayClassName } : {})} className={cn("rounded-2xl border-border bg-card shadow-lift sm:rounded-2xl", className)} {...props}>
           {children}
         </Base.DialogContent>
       );
@@ -49,10 +54,11 @@ export const DialogContent = React.forwardRef<HTMLDivElement, React.ComponentPro
     const hideClose = className?.includes("[&>button]:hidden");
     return (
       <Vaul.Portal>
-        <Vaul.Overlay className="fixed inset-0 z-50 bg-navy-deep/60 backdrop-blur-[2px]" />
+        <Vaul.Overlay className={cn("fixed inset-0 z-50 bg-navy-deep/60 backdrop-blur-[2px]", overlayClassName)} />
         <Vaul.Content
           ref={ref}
-          className="fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-[1.75rem] border-t border-border bg-card text-card-foreground shadow-lift outline-none"
+          className={cn("fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-[1.75rem] border-t border-border bg-card text-card-foreground shadow-lift outline-none", sheetClassName)}
+          {...props}
         >
           <div className="mx-auto mt-3 h-1.5 w-12 shrink-0 rounded-full bg-border" aria-hidden />
           {!hideClose && (
@@ -61,7 +67,12 @@ export const DialogContent = React.forwardRef<HTMLDivElement, React.ComponentPro
               <span className="sr-only">{t.actions.close}</span>
             </Vaul.Close>
           )}
-          <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3">
+          <div className={cn(
+            "min-h-0 flex-1",
+            fixedBody
+              ? "flex flex-col overflow-hidden"
+              : "overflow-y-auto overscroll-contain px-4 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-3",
+          )}>
             {children}
           </div>
         </Vaul.Content>
