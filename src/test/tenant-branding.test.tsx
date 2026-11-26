@@ -18,13 +18,20 @@ const logo = "data:image/webp;base64,bG9nbw==";
 const photo = "data:image/jpeg;base64,cGhvdG8=";
 const school: School = { id: "branding-a", schoolName: "ትምህርት ቤት ሀ", slug: "branding-a", location: "አዲስ አበባ", phone: "0912345678", email: "", status: "active", createdAt: "2026-11-26" };
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
+/** Empties memory only, then reloads from storage (setState alone would also overwrite storage). */
+async function reload() {
+  const raw = localStorage.getItem("ssms-tenants");
+  useTenant.setState({ schools: [] });
+  if (raw) localStorage.setItem("ssms-tenants", raw);
+  await useTenant.persist.rehydrate();
+}
+function ensureSchool() { if (!useTenant.getState().schools.some((s) => s.id === school.id)) useTenant.getState().registerSchool(school); }
 
 describe("school branding persistence and isolation", () => {
   it("persists a compressed logo in IndexedDB and a small reference in the tenant registry across rehydration", async () => {
     const reference = await saveBrandingImage(school.id, "logo_url", logo);
     useTenant.getState().registerSchool({ ...school, logo_url: reference });
-    useTenant.setState({ schools: [] });
-    await useTenant.persist.rehydrate();
+    await reload();
     expect(useTenant.getState().getSchool(school.slug)?.logo_url).toBe(reference);
     expect(reference).not.toContain("base64");
     expect(await resolveBrandingImage(school.id, "logo_url", reference)).toBe(logo);
@@ -32,9 +39,9 @@ describe("school branding persistence and isolation", () => {
 
   it("persists the login background independently of the logo", async () => {
     const reference = await saveBrandingImage(school.id, "login_bg_url", photo);
+    ensureSchool();
     useTenant.getState().updateSchool(school.id, { login_bg_url: reference });
-    useTenant.setState({ schools: [] });
-    await useTenant.persist.rehydrate();
+    await reload();
     expect(useTenant.getState().getSchool(school.slug)?.login_bg_url).toBe(reference);
     expect(await resolveBrandingImage(school.id, "login_bg_url", reference)).toBe(photo);
   });
@@ -49,9 +56,10 @@ describe("school branding persistence and isolation", () => {
 
   it("clears persisted branding and deletes only the owned image", async () => {
     const reference = await saveBrandingImage(school.id, "logo_url", logo);
+    ensureSchool();
     useTenant.getState().updateSchool(school.id, { logo_url: "" });
     await removeBrandingImage(school.id, "logo_url", reference);
-    await useTenant.persist.rehydrate();
+    await reload();
     expect(useTenant.getState().getSchool(school.slug)?.logo_url).toBe("");
     expect(await resolveBrandingImage(school.id, "logo_url", reference)).toBe("");
   });
