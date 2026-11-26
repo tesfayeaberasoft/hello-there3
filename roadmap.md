@@ -1,5 +1,7 @@
 # SSMS Roadmap
 
+- [x] Unify every tenant login into the Woliso two-column layout with isolated logo/background rendering and regression verification
+
 - [ ] Add compressed per-school logo/background uploads, isolated IndexedDB persistence, login/header display, and regression verification
 
 - [ ] Fix school-root redirects and verify registered/updated schools and assigned managers survive direct navigation and reload

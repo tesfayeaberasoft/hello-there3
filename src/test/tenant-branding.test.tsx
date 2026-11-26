@@ -26,6 +26,13 @@ async function reload() {
   await useTenant.persist.rehydrate();
 }
 function ensureSchool() { if (!useTenant.getState().schools.some((s) => s.id === school.id)) useTenant.getState().registerSchool(school); }
+function expectSplitLayout(container: HTMLElement) {
+  const layout = container.querySelector(".login-page");
+  expect(layout).toHaveClass("grid", "lg:grid-cols-[55fr_45fr]");
+  expect(layout).not.toHaveClass("login-custom");
+  expect(container.querySelector('[data-testid="login-brand-panel"]')).not.toBeNull();
+  expect(container.querySelector('[data-testid="login-form-panel"]')).not.toBeNull();
+}
 
 describe("school branding persistence and isolation", () => {
   it("persists a compressed logo in IndexedDB and a small reference in the tenant registry across rehydration", async () => {
@@ -70,15 +77,22 @@ describe("school branding persistence and isolation", () => {
     expect(await resolveBrandingImage(school.id, "logo_url", url)).toBe(url);
   });
 
-  it("renders only the current school's logo and background on /:schoolSlug/login", async () => {
+  it("uses the same two-column login and renders only the current school's branding", async () => {
     const a = { ...school, logo_url: await saveBrandingImage(school.id, "logo_url", logo), login_bg_url: await saveBrandingImage(school.id, "login_bg_url", photo) };
     vi.spyOn(Route, "useParams").mockReturnValue({ schoolSlug: a.slug });
     const { rerender, container } = render(<TenantProvider slug={a.slug} school={a}><TenantLoginPage /></TenantProvider>);
     await waitFor(() => expect(container.querySelector(`img[src="${logo}"]`)).not.toBeNull());
     await waitFor(() => expect(container.querySelector(`img[src="${photo}"]`)).not.toBeNull());
+    expectSplitLayout(container);
+    const brandPanel = container.querySelector('[data-testid="login-brand-panel"]');
+    expect(brandPanel?.querySelector(`img[src="${logo}"]`)).not.toBeNull();
+    expect(brandPanel?.querySelector(`img[src="${photo}"]`)).not.toBeNull();
+    expect(container.querySelector('[data-testid="login-form-panel"]')?.querySelector(`img[src="${photo}"]`)).toBeNull();
+
     const b = { ...school, id: "branding-b", slug: "branding-b", schoolName: "ትምህርት ቤት ለ" };
     vi.spyOn(Route, "useParams").mockReturnValue({ schoolSlug: b.slug });
     rerender(<TenantProvider slug={b.slug} school={b}><TenantLoginPage /></TenantProvider>);
+    expectSplitLayout(container);
     expect(container.querySelector(`img[src="${logo}"]`)).toBeNull();
     expect(container.querySelector(`img[src="${photo}"]`)).toBeNull();
     expect(container.querySelector('img[src="/church-fallback.jpg"]')).not.toBeNull();

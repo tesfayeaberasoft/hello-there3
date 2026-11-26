@@ -128,24 +128,33 @@ export function LoginForm({ schoolName = SCHOOL_NAME, location, slug, suspended 
   };
 
   return (
-    <div className={cn("login-page grid min-h-svh max-w-full grid-cols-1 overflow-x-hidden lg:grid-cols-[55fr_45fr]", customBackground && "login-custom") }>
-      <section className="login-church relative isolate flex overflow-hidden bg-navy-deep text-navy-foreground">
+    <div className="login-page grid min-h-svh max-w-full grid-cols-1 overflow-x-hidden lg:grid-cols-[55fr_45fr]">
+      <section data-testid="login-brand-panel" className="login-church relative isolate flex overflow-hidden bg-navy-deep text-navy-foreground">
         <img
           src={customBackground ? background : "/church-fallback.jpg"}
           alt={customBackground ? t.tenant.background : t.login.churchPhotoAlt}
           onError={() => setFailedBackground(background)}
-          className="login-church-photo pointer-events-none absolute inset-0 h-full w-full object-cover"
+          className={cn(
+            "login-church-photo pointer-events-none absolute inset-0 h-full w-full object-cover",
+            customBackground && "login-church-photo-custom",
+          )}
         />
         <div className="login-photo-shade pointer-events-none absolute inset-0" />
         <div className="login-photo-vignette pointer-events-none absolute inset-0" />
         <div className="login-brand relative z-[1] flex w-full flex-col justify-between gap-5 px-5 py-5 sm:px-8 sm:py-7 lg:justify-center lg:px-12 lg:py-10">
           <div className="login-hero-stack flex min-h-0 flex-1 flex-col justify-between lg:my-auto lg:flex-none lg:items-center lg:justify-center lg:gap-7 lg:text-center">
             <div className="flex items-center justify-center gap-3 text-center sm:justify-start sm:text-left lg:flex-col lg:justify-center lg:gap-4 lg:text-center">
-              <SchoolLogo schoolId={schoolId} reference={logoUrl} className="h-14 w-14 shrink-0 sm:h-16 sm:w-16 lg:h-20 lg:w-20 xl:h-24 xl:w-24" />
+              <SchoolLogo
+                schoolId={schoolId}
+                reference={logoUrl}
+                className="h-16 w-16 shrink-0 rounded-2xl border border-navy-foreground/25 bg-navy-foreground/10 p-2 shadow-lift backdrop-blur-sm sm:h-20 sm:w-20 sm:rounded-3xl sm:p-3 lg:h-24 lg:w-24"
+              />
               <div className="min-w-0">
                 <h1 className="font-display text-sm font-bold leading-relaxed text-navy-foreground sm:text-lg lg:text-3xl lg:font-extrabold lg:drop-shadow-md xl:text-4xl">{schoolName}</h1>
-                {location && (
-                  <p className="mt-0.5 text-xs font-medium text-navy-foreground/85 sm:text-sm lg:text-base">{location}</p>
+                {(location || slug) && (
+                  <p className="mt-0.5 text-xs font-medium text-navy-foreground/85 sm:text-sm lg:text-base">
+                    {[location, slug ? `/${slug}` : ""].filter(Boolean).join(" · ")}
+                  </p>
                 )}
                 <p className="text-[11px] leading-relaxed text-navy-foreground/75 sm:text-sm lg:text-lg lg:font-bold lg:text-gold xl:text-xl">{t.login.systemTitle}</p>
               </div>
@@ -159,7 +168,7 @@ export function LoginForm({ schoolName = SCHOOL_NAME, location, slug, suspended 
         </div>
       </section>
 
-      <section className="login-controls relative z-10 flex min-w-0 max-w-full items-start justify-center px-4 py-7 sm:px-6 lg:min-h-svh lg:items-center lg:px-10 lg:py-12">
+      <section data-testid="login-form-panel" className="login-controls relative z-10 flex min-w-0 max-w-full items-start justify-center bg-card px-4 py-7 sm:px-6 lg:min-h-svh lg:items-center lg:px-10 lg:py-12">
         <div className="login-form w-full min-w-0 max-w-md rounded-lg border border-border bg-card p-5 text-card-foreground shadow-lift sm:p-8">
           <h2 className="text-2xl font-bold">{t.login.title}</h2>
           <p className="mt-1 text-sm text-muted-foreground">{t.login.subtitle}</p>
