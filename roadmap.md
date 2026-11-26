@@ -1,5 +1,7 @@
 # SSMS Roadmap
 
+- [ ] Audit every app modal for viewport-safe fields/actions and fix any remaining overflow without changing settled records or permissions
+
 - [x] Make Register/Edit School modals viewport-safe with fixed actions, scrollable fields, responsive columns, and device verification
 
 - [x] Unify every tenant login into the Woliso two-column layout with isolated logo/background rendering and regression verification
