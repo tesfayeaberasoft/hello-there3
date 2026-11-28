@@ -4,7 +4,7 @@ import { Ban, CheckCircle2, Pencil, Plus, UserPlus, Wand2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle } from "@/components/common/AdaptiveDialog";
+import { Dialog, DialogContent, DialogFooter, DialogHeader, DialogTitle, DialogBody, SafeDialogContent, safeDialog } from "@/components/common/AdaptiveDialog";
 import { Field } from "@/components/common/Field";
 import { StatusBadge } from "@/components/common/StatusBadge";
 import { useTenant } from "@/stores/tenant";
@@ -80,11 +80,12 @@ function SchoolsPage() {
       {form && <SchoolForm school={form.school} onClose={() => setForm(null)} />}
       {assign && <ManagerForm school={assign} onClose={() => setAssign(null)} />}
       <Dialog open={!!detailSchool} onOpenChange={(o) => !o && setDetail(null)}>
-        <DialogContent>
+        <SafeDialogContent data-testid="school-detail-dialog">
           {detailSchool && (
             <>
-              <DialogHeader><DialogTitle>{s.schoolDetail}</DialogTitle></DialogHeader>
-              <dl className="grid grid-cols-[auto_1fr] gap-x-4 gap-y-2 text-sm">
+              <DialogHeader className={safeDialog.header}><DialogTitle>{s.schoolDetail}</DialogTitle></DialogHeader>
+              <DialogBody>
+              <dl className="grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 break-words text-sm">
                 <dt className="text-muted-foreground">{s.schoolName}</dt><dd className="font-medium">{detailSchool.schoolName}</dd>
                 <dt className="text-muted-foreground">{s.slug}</dt><dd>/{detailSchool.slug}</dd>
                 <dt className="text-muted-foreground">{s.location}</dt><dd>{detailSchool.location}</dd>
@@ -94,14 +95,16 @@ function SchoolsPage() {
                 <dt className="text-muted-foreground">{s.managerTitle}</dt>
                 <dd>{managers.find((m) => m.schoolId === detailSchool.id)?.fullName ?? s.noManager}</dd>
               </dl>
-              <DialogFooter className="flex-wrap gap-2">
+              </DialogBody>
+              <DialogFooter className={`${safeDialog.footer} flex-wrap`}>
+                <Button variant="outline" onClick={() => setDetail(null)}>{t.actions.cancel}</Button>
                 <Button variant="outline" onClick={() => { setForm({ school: detailSchool }); setDetail(null); }}><Pencil className="mr-1 h-4 w-4" />{s.edit}</Button>
                 <Button variant="outline" onClick={() => { setAssign(detailSchool); setDetail(null); }}><UserPlus className="mr-1 h-4 w-4" />{s.assignManager}</Button>
                 <StatusToggle school={detailSchool} />
               </DialogFooter>
             </>
           )}
-        </DialogContent>
+        </SafeDialogContent>
       </Dialog>
     </div>
   );
@@ -225,30 +228,32 @@ function ManagerForm({ school, onClose }: { school: School; onClose: () => void 
 
   return (
     <Dialog open onOpenChange={(o) => !o && onClose()}>
-      <DialogContent>
-        <DialogHeader><DialogTitle>{s.assignManager} — {school.schoolName}</DialogTitle></DialogHeader>
+      <SafeDialogContent data-testid="manager-dialog">
+        <DialogHeader className={safeDialog.header}><DialogTitle className="break-words">{s.assignManager} — {school.schoolName}</DialogTitle></DialogHeader>
         {temp ? (
-          <div className="space-y-2 text-sm">
-            <p>{s.managerAssigned}</p>
-            <p className="rounded-md bg-navy px-3 py-2 font-mono text-lg tracking-wider text-brand">{temp}</p>
-            <p className="text-muted-foreground">{s.tempPasswordNote}</p>
-            <DialogFooter><Button onClick={onClose}>{s.close}</Button></DialogFooter>
-          </div>
+          <>
+            <DialogBody className="space-y-2 text-sm">
+              <p>{s.managerAssigned}</p>
+              <p className="break-all rounded-md bg-navy px-3 py-2 font-mono text-lg tracking-wider text-brand">{temp}</p>
+              <p className="text-muted-foreground">{s.tempPasswordNote}</p>
+            </DialogBody>
+            <DialogFooter className={safeDialog.footer}><Button onClick={onClose}>{s.close}</Button></DialogFooter>
+          </>
         ) : (
           <>
+            <DialogBody className="space-y-3">
             <p className="text-sm text-muted-foreground">{s.managerTitle}</p>
-            <div className="space-y-3">
               <Field label={s.managerFullName} htmlFor="mg-name" error={err(errors["fullName"])}><Input id="mg-name" value={v.fullName} onChange={(e) => setV({ ...v, fullName: e.target.value })} /></Field>
               <Field label={s.username} htmlFor="mg-user" error={err(errors["username"])}><Input id="mg-user" value={v.username} onChange={(e) => setV({ ...v, username: e.target.value })} /></Field>
               <Field label={s.phone} htmlFor="mg-phone" optional error={err(errors["phone"])}><Input id="mg-phone" value={v.phone} onChange={(e) => setV({ ...v, phone: e.target.value })} /></Field>
-            </div>
-            <DialogFooter className="gap-2">
+            </DialogBody>
+            <DialogFooter className={safeDialog.footer}>
               <Button variant="outline" onClick={onClose}>{s.cancel}</Button>
               <Button onClick={save}>{s.save}</Button>
             </DialogFooter>
           </>
         )}
-      </DialogContent>
+      </SafeDialogContent>
     </Dialog>
   );
 }

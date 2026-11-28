@@ -108,3 +108,31 @@ export const DialogDescription = React.forwardRef<HTMLParagraphElement, React.Co
   },
 );
 DialogDescription.displayName = "AdaptiveDialogDescription";
+
+/** Shared viewport-safe modal pattern: fixed header/footer, scrolling body, capped at 90vh. */
+export const safeDialog = {
+  overlay: "overflow-y-auto p-3 sm:p-6",
+  content: "mx-auto flex max-h-[90vh] w-full max-w-lg flex-col gap-0 overflow-hidden p-0 sm:max-w-xl",
+  sheet: "mx-auto max-h-[90vh] w-full max-w-xl overflow-hidden p-0",
+  header: "mb-0 shrink-0 border-b px-4 py-4 pr-14 sm:px-6",
+  body: "min-h-0 flex-1 overflow-y-auto overscroll-contain px-4 py-4 sm:px-6",
+  footer: "shrink-0 gap-2 border-t bg-card px-4 py-3 pb-[max(0.75rem,env(safe-area-inset-bottom))] sm:px-6",
+} as const;
+
+export const SafeDialogContent = React.forwardRef<HTMLDivElement, AdaptiveDialogContentProps>(
+  ({ className, overlayClassName, sheetClassName, ...props }, ref) => (
+    <DialogContent
+      ref={ref}
+      fixedBody
+      overlayClassName={cn(safeDialog.overlay, overlayClassName)}
+      className={cn(safeDialog.content, className)}
+      sheetClassName={cn(safeDialog.sheet, sheetClassName)}
+      {...props}
+    />
+  ),
+);
+SafeDialogContent.displayName = "SafeDialogContent";
+
+export function DialogBody({ className, ...props }: React.HTMLAttributes<HTMLDivElement>) {
+  return <div data-dialog-body className={cn(safeDialog.body, className)} {...props} />;
+}

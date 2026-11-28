@@ -1,3 +1,4 @@
+import type { Phase3Mutation } from "@/types/phase3";
 /**
  * SSMS `/api/v1` REST client.
  *
@@ -11,7 +12,7 @@ import { usePlatform } from "@/stores/platform";
 import { useTenant } from "@/stores/tenant";
 import { apiRequest, usingMockApi as clientUsingMockApi } from "@/services/apiClient";
 import { managerToUser } from "@/lib/rules/schools";
-import { checkTenantLogin } from "@/lib/rules/login";
+import { checkTenantLogin, findAssignedManager } from "@/lib/rules/login";
 import { DEMO_PASSWORD } from "@/data/mock";
 import { t } from "@/i18n";
 import { uuid } from "@/lib/format";
@@ -84,11 +85,13 @@ route("POST", "/auth/login", (_, body) => {
     const school = useTenant.getState().getSchool(schoolSlug);
     if (!school) return errR(t.tenant.schoolNotFound, 404);
     if (school.status === "suspended") return errR(t.tenant.suspendedBody, 403);
-    const assignedMgr = usePlatform.getState().managers.find((m) => m.schoolId === school.id);
-    if (assignedMgr && assignedMgr.username.trim().toLowerCase() === key) {
-      if (password !== assignedMgr.password) return errR(t.login.invalid, 401);
-      return okR<LoginResponse>({ token: `mgr.${uuid()}`, user: managerToUser(assignedMgr) });
+    const managers = usePlatform.getState().managers;
+    const matchedMgr = findAssignedManager(managers, school, username);
+    if (matchedMgr) {
+      if (password.trim() !== (matchedMgr.password ?? "").trim()) return errR(t.login.invalid, 401);
+      return okR<LoginResponse>({ token: `mgr.${uuid()}`, user: { ...managerToUser(matchedMgr), schoolSlug: school.slug } });
     }
+    const assignedMgr = managers.find((m) => m.schoolId === school.id);
     // Ensure we validate only against this tenant's own user list, never Baja's or another school's.
     if (useDb.getState().tenantSlug !== school.slug) {
       useDb.getState().activateTenant(school, assignedMgr ? managerToUser(assignedMgr) : undefined);
@@ -96,8 +99,10 @@ route("POST", "/auth/login", (_, body) => {
   }
   const db = useDb.getState();
   const school = schoolSlug ? useTenant.getState().getSchool(schoolSlug) : undefined;
+  // Platform-assigned managers are verified only by their canonical account above, so a stale school-side copy can't sign in.
+  const platformIds = school ? new Set(usePlatform.getState().managers.filter((m) => m.schoolId === school.id).map((m) => m.id)) : new Set<string>();
   const res = checkTenantLogin({
-    users: db.users,
+    users: db.users.filter((u) => !platformIds.has(u.id)),
     students: db.students,
     username,
     password,
@@ -120,6 +125,15 @@ route("POST", "/auth/login", (_, body) => {
   return okR<LoginResponse>({ token: `demo.${uuid()}`, user: { ...res.user, ...patch } });
 });
 
+route("POST", "/phase3/records", (_,body) => {
+  const record=(body as Phase3Mutation).record;
+  const result=useDb.getState().savePhase3(record);
+  return result.ok?okR(result.value):errR(result.error,422);
+});
+route("POST", "/phase3/records/:id/read", (params) => {
+  const result=useDb.getState().markPhase3Read(params["id"]??"");
+  return result.ok?okR(null):errR(result.error,403);
+});
 route("POST", "/auth/logout", () => okR(null));
 
 route("POST", "/attendance/sessions", (_, body) => {
@@ -189,6 +203,7 @@ export interface AttendanceInput {
 export type AssetIssueInput = Omit<AssetIssue, "id" | "returnedQuantity" | "damagedOnReturn" | "missingOnReturn" | "status">;
 
 export const api = {
+  phase3: { save: (data:Phase3Mutation,key:string)=>request("POST","/phase3/records",data,key), read:(id:string,key:string)=>request("POST",`/phase3/records/${encodeURIComponent(id)}/read`,{},key) },
   auth: {
     login: (body: LoginBody) => request<LoginResponse>("POST", "/auth/login", body),
     logout: () => request<null>("POST", "/auth/logout"),

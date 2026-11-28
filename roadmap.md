@@ -1,5 +1,19 @@
 # SSMS Roadmap
 
+## v1.2 Phase 3
+- [ ] Independent Mezmur and Arts dashboards, records, practices and media
+- [ ] Targeted and scheduled communication workspace
+- [ ] Secretary meetings, minutes, document versions, member files and printable ID cards
+- [ ] Tenant-aware mutations, offline persistence, isolated navigation and sign-in destinations
+- [ ] Regression suite and signed-in desktop/phone verification
+
+## v1.2 Phase 1
+- [ ] Tenant department configuration and independent Mezmur/Arts units
+- [ ] Tenant educational divisions/levels and historical class/student links
+- [ ] Expanded organizational roles and grouped navigation
+- [ ] Versioned migration, regression tests, and desktop/tablet/phone verification
+
+
 - [ ] Audit every app modal for viewport-safe fields/actions and fix any remaining overflow without changing settled records or permissions
 
 - [x] Make Register/Edit School modals viewport-safe with fixed actions, scrollable fields, responsive columns, and device verification

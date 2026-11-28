@@ -28,7 +28,7 @@ async function reload() {
 function ensureSchool() { if (!useTenant.getState().schools.some((s) => s.id === school.id)) useTenant.getState().registerSchool(school); }
 function expectSplitLayout(container: HTMLElement) {
   const layout = container.querySelector(".login-page");
-  expect(layout).toHaveClass("grid", "lg:grid-cols-[55fr_45fr]");
+  expect(layout).toHaveClass("flex-col", "sm:grid", "sm:grid-cols-[45fr_55fr]");
   expect(layout).not.toHaveClass("login-custom");
   expect(container.querySelector('[data-testid="login-brand-panel"]')).not.toBeNull();
   expect(container.querySelector('[data-testid="login-form-panel"]')).not.toBeNull();

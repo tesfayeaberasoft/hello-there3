@@ -1,3 +1,4 @@
+import type { Phase3Mutation } from "@/types/phase3";
 /**
  * Offline sync queue persisted in IndexedDB. Each record carries a device-generated `clientUuid`
  * so the server never inserts it twice. When online, writes go straight to the API; when offline
@@ -27,10 +28,14 @@ export type SyncPayload =
   | { kind: "task_update"; data: { id: string; status: TaskStatus } }
   | { kind: "asset_issue"; data: AssetIssueInput }
   | { kind: "asset_return"; data: { issueId: string; input: ReturnInput } }
-  | { kind: "finance_payment"; data: FinancePaymentInput };
+  | { kind: "finance_payment"; data: FinancePaymentInput }
+  | { kind: "phase3_save"; data: Phase3Mutation }
+  | { kind: "phase3_read"; data: { id: string } };
 
 function send(p: SyncPayload, clientUuid: string): Promise<ApiResult<unknown>> {
   switch (p.kind) {
+    case "phase3_save": return api.phase3.save(p.data,clientUuid);
+    case "phase3_read": return api.phase3.read(p.data.id,clientUuid);
     case "attendance":
       return api.attendance.submit({ ...p.data, clientUuid });
     case "task_update":
@@ -115,6 +120,7 @@ export const useSyncQueue = create<SyncState>()((set, get) => {
     },
     reset: () => set({ items: [], loaded: false, syncing: false, scopeKey: null }),
     enqueue: async (payload, label) => {
+      await get().load();
       const scope = currentScope();
       const key = queueKey(scope);
       // Never append into another tenant's/user's queue.
@@ -132,7 +138,7 @@ export const useSyncQueue = create<SyncState>()((set, get) => {
       );
       const items = [item, ...get().items];
       set({ items });
-      persistItems(key, items);
+      if (typeof indexedDB !== "undefined") await idbSet(key,items);
       return item;
     },
     syncNow: async () => {

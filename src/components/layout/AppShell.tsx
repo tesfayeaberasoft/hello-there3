@@ -3,13 +3,12 @@ import { Link, useRouterState } from "@tanstack/react-router";
 import { ChevronsLeft, ChevronsRight, CloudOff, LayoutGrid, LogOut, RefreshCw, X } from "lucide-react";
 import { Drawer as Vaul } from "vaul";
 import { toast } from "sonner";
-import { Logo } from "@/components/brand/Logo";
 import { SchoolLogo } from "@/components/brand/SchoolLogo";
 import { NotificationBell } from "./NotificationBell";
 import { SyncDrawer } from "./SyncDrawer";
 import { UserMenu, useAskLogout } from "./UserMenu";
 import { UserAvatar } from "@/components/common/UserAvatar";
-import { NAV, navFor, primaryNavFor, type NavItem } from "./nav-config";
+import { NAV, homeNavPath, navFor, primaryNavFor, type NavItem } from "./nav-config";
 import { useCurrentUser } from "@/hooks/use-session";
 import { useOnline } from "@/hooks/use-online";
 import { unsyncedCount, useSyncQueue } from "@/lib/sync-queue";
@@ -28,12 +27,21 @@ function useBranding() {
 
 function useActive() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const search: Record<string, unknown> = useRouterState({ select: (s) => s.location.search });
+  const tab = search["tab"];
   const scope = useScopedPath();
-  return (to: string) => {
+  return (to: string, itemTab?: string) => {
     const p = scope(to);
-    return pathname === p || pathname.startsWith(`${p}/`);
+    const onPath = pathname === p || pathname.startsWith(`${p}/`);
+    if (!onPath) return false;
+    if (!["/membership","/education","/mezmur","/arts","/communication","/secretary"].includes(to)) return true;
+    // Department sections share one page; tell them apart by ?tab= (no tab = department home).
+    return (itemTab ?? "") === (typeof tab === "string" ? tab : "");
   };
 }
+
+/** `?tab=` for department-section links; other links keep a clean URL. */
+const linkSearch = (item: NavItem) => (item.tab ? { tab: item.tab } : {}) as never;
 
 /** Sidebar links. "auto" = icon rail on tablet, full labels on desktop (unless collapsed). */
 function SidebarLinks({ items, collapsed }: { items: NavItem[]; collapsed: boolean }) {
@@ -55,12 +63,13 @@ function SidebarLinks({ items, collapsed }: { items: NavItem[]; collapsed: boole
             )}
             <ul className="space-y-1">
               {list.map((item) => {
-                const active = isActive(item.to);
+                const active = isActive(item.to, item.tab);
                 const Icon = item.icon;
                 return (
                   <li key={item.key}>
                     <Link
                       to={scope(item.to) as NavItem["to"]}
+                      search={linkSearch(item)}
                       title={item.label}
                       aria-current={active ? "page" : undefined}
                       className={cn(
@@ -135,11 +144,12 @@ function MoreSheet({ open, onOpenChange, items }: { open: boolean; onOpenChange:
                   <ul className="grid grid-cols-3 gap-2 min-[400px]:grid-cols-4">
                     {list.map((item) => {
                       const Icon = item.icon;
-                      const active = isActive(item.to);
+                      const active = isActive(item.to, item.tab);
                       return (
                         <li key={item.key}>
                           <Link
                             to={scope(item.to) as NavItem["to"]}
+                      search={linkSearch(item)}
                             onClick={() => onOpenChange(false)}
                             className={cn(
                               "press flex min-h-20 flex-col items-center justify-center gap-1.5 rounded-2xl border p-2 text-center text-[11px] font-medium leading-tight transition-colors",
@@ -200,7 +210,8 @@ export function AppShell({ children }: { children: ReactNode }) {
     });
   }, [online, syncNow]);
 
-  const current = NAV.find((n) => isActive(n.to));
+  const current = items.find((n) => isActive(n.to, n.tab)) ?? NAV.find((n) => isActive(n.to));
+  const home = homeNavPath(user?.role);
   const moreActive = !!current && !primary.some((p) => p.key === current.key);
 
   return (
@@ -208,13 +219,18 @@ export function AppShell({ children }: { children: ReactNode }) {
       {/* Tablet rail + desktop sidebar (obsidian) */}
       <aside
         className={cn(
-          "fixed inset-y-0 left-0 z-30 hidden w-20 flex-col bg-sidebar text-sidebar-foreground transition-[width] duration-300 md:flex",
+          "fixed inset-y-0 left-0 z-30 hidden w-20 shrink-0 flex-col overflow-hidden bg-sidebar text-sidebar-foreground transition-[width] duration-300 md:flex",
           !collapsed && "lg:w-64",
         )}
       >
-        <div className={cn("flex h-16 shrink-0 items-center justify-center border-b border-sidebar-border px-0", !collapsed && "lg:justify-start lg:px-4")}>
-          <SchoolLogo schoolId={school?.id ?? ""} reference={school?.logo_url ?? ""} className={cn(!collapsed && "lg:hidden")} />
-          {!collapsed && <Logo light className="hidden lg:flex" title={brand.name} subtitle={brand.location || t.tenant.schoolLabel} mark={<SchoolLogo schoolId={school?.id ?? ""} reference={school?.logo_url ?? ""} />} />}
+        <div className={cn("flex min-h-16 w-full min-w-0 shrink-0 items-center justify-center overflow-hidden border-b border-sidebar-border px-0 py-2", !collapsed && "lg:justify-start lg:px-4")}>
+          <SchoolLogo schoolId={school?.id ?? ""} reference={school?.logo_url ?? ""} className="h-10 w-10" />
+          {!collapsed && (
+            <div className="ml-2.5 hidden min-w-0 flex-1 lg:block" title={brand.name}>
+              <p className="line-clamp-2 break-words font-display text-sm font-bold leading-snug text-navy-foreground">{brand.name}</p>
+              <p className="truncate text-xs text-sidebar-foreground/70">{brand.location || t.tenant.schoolLabel}</p>
+            </div>
+          )}
         </div>
         <div className="flex-1 overflow-y-auto px-3 py-4 no-scrollbar">
           <SidebarLinks items={items} collapsed={collapsed} />
@@ -270,12 +286,15 @@ export function AppShell({ children }: { children: ReactNode }) {
         {/* Top app bar (obsidian) */}
         <header className="sticky top-0 z-20 flex h-14 items-center gap-1.5 border-b border-sidebar-border bg-navy-deep/95 px-2 text-navy-foreground backdrop-blur sm:gap-2 sm:px-4 md:h-16 md:px-5">
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
-            <Link to={scope("/dashboard") as NavItem["to"]} className="shrink-0" aria-label={t.nav.dashboard}>
+            <Link to={scope(home) as NavItem["to"]} className="shrink-0" aria-label={t.nav.dashboard}>
               <SchoolLogo schoolId={school?.id ?? ""} reference={school?.logo_url ?? ""} className="h-9 w-9" />
             </Link>
-            <div className="min-w-0">
+            <div className="min-w-0 flex-1">
               <p className="truncate font-display text-base font-bold leading-tight text-navy-foreground md:text-lg">{current?.label ?? t.appShort}</p>
-              <p className="truncate text-xs text-navy-foreground/55">{brand.location ? `${brand.name} — ${brand.location}` : brand.name}</p>
+              <p className="truncate text-xs font-medium text-brand" title={brand.location ? `${brand.name} — ${brand.location}` : brand.name}>
+                {brand.name}
+                {brand.location && <span className="text-navy-foreground/60"> — {brand.location}</span>}
+              </p>
             </div>
           </div>
           <OnlinePill onClick={() => setSyncOpen(true)} />
@@ -296,12 +315,13 @@ export function AppShell({ children }: { children: ReactNode }) {
       <nav className="fixed inset-x-0 bottom-0 z-40 bg-card/95 pb-safe shadow-bar backdrop-blur md:hidden" aria-label={t.nav.menu}>
         <ul className="grid grid-cols-5">
           {primary.map((item) => {
-            const active = isActive(item.to);
+            const active = isActive(item.to, item.tab);
             const Icon = item.icon;
             return (
               <li key={item.key} className="min-w-0">
                 <Link
                   to={scope(item.to) as NavItem["to"]}
+                      search={linkSearch(item)}
                   aria-current={active ? "page" : undefined}
                   className={cn(
                     "press flex min-h-16 flex-col items-center justify-center gap-1 px-0.5 text-[11px] transition-colors",
