@@ -47,8 +47,12 @@ export interface AcademicYear {
   status: AcademicYearStatus;
 }
 
+export interface ClassLevel { id: string; name: string; }
+
 export interface SchoolClass {
   id: string;
+  /** Optional sub-levels the chairperson adds inside the class (e.g. ሀ / ለ). */
+  sublevels?: ClassLevel[];
   name: string;
   level: string;
   division_id?: string;
@@ -102,9 +106,11 @@ export interface Student {
 }
 
 export type AttendanceStatus = "present" | "absent" | "late";
+export type AttendanceSource = "membership" | "teacher";
 export interface AttendanceRecord {
   studentId: string;
   status: AttendanceStatus;
+  source?: AttendanceSource;
 }
 export interface AttendanceSession {
   id: string;
@@ -113,6 +119,8 @@ export interface AttendanceSession {
   date: string;
   sessionName: string;
   recordedBy: string;
+  source?: AttendanceSource;
+  recordedByRole?: Role;
   createdAt: string;
   clientUuid?: string;
   records: AttendanceRecord[];
@@ -404,7 +412,7 @@ export interface SystemSettings {
   acknowledgedExpenseIds: string[];
 }
 
-export type SyncKind = "attendance" | "task_update" | "asset_issue" | "asset_return" | "finance_payment" | "phase3_save" | "phase3_read";
+export type SyncKind = "attendance" | "attendance_correct" | "organization_save" | "task_update" | "asset_issue" | "asset_return" | "finance_payment" | "phase3_save" | "phase3_read" | "class_save";
 export type SyncStatus = "pending" | "syncing" | "error" | "conflict" | "synced";
 export interface SyncItem {
   clientUuid: string;
@@ -445,6 +453,8 @@ export interface Teacher {
   gender: Gender;
   status: TeacherStatus;
   classIds: string[];
+  /** Optional "classId:levelId" picks; a class without picks covers all its levels. */
+  levelKeys?: string[];
   /** Linked sign-in account (users[].id), optional. */
   userId?: string;
   joinDate: string;
@@ -479,6 +489,8 @@ export interface Assessment {
   academicYearId: string;
   classId: string;
   studentId: string;
+  /** Optional level inside the class. */
+  level_id?: string;
   subject: string;
   /** Continuous assessment, out of 40. */
   coursework: number;

@@ -1,5 +1,24 @@
 # SSMS Roadmap
 
+## Current request: local report initialization and filters
+- [ ] Complete deterministic demo report samples without changing real-school records
+- [ ] Normalize date filters and add safe empty-state recovery
+- [ ] Run full regression suite, inspect automatic checks, and verify fresh local sign-in/reports/reload
+
+## Current request: Phase 4 reports and exports
+- [x] Implement tenant/role-scoped department reports and accurate period/class/level/status filters
+- [x] Add genuine XLSX and Amharic print-to-PDF exports with department workspace actions
+- [x] Add regressions, run full tests, inspect automatic build/typecheck and verify signed-in desktop/mobile offline exports
+
+## Current request: architectural and domain workflows
+- [ ] Resume completion directive: finish remaining modal/dynamic form gaps and add regression coverage
+- [ ] Standardize dashboard navigation labels across roles
+- [ ] Membership attendance recording and source-isolated history
+- [ ] Open every dashboard quick action in place
+- [ ] Chairperson oversight of both attendance streams
+- [ ] Custom divisions with optional levels and dynamic assignments
+- [ ] Offline mutation regressions, full tests and signed-in viewport verification
+
 ## v1.2 Phase 3
 - [ ] Independent Mezmur and Arts dashboards, records, practices and media
 - [ ] Targeted and scheduled communication workspace
@@ -55,3 +74,14 @@
 - [x] Global audit: clickable rows/cards → detail modals on remaining pages
 - [ ] Dashboard quick actions open their forms in modals on top of the dashboard (all roles)
 - [ ] Compact rows (3–4 columns) everywhere; full details + actions move into the row's detail modal
+
+## Current request: Phase 3 layout stabilization
+- [x] Separate all four executive dashboards from single-purpose subviews and compact records
+- [x] Verify in-place creation/detail dialogs at desktop, 375px and 320px
+- [x] Run full regression suite and inspect automatic build/typecheck results
+
+## Current request: shared navigation and role-menu alignment
+- [x] Separate the shared Mezmur reading library from department management
+- [x] Add Mezmur, Announcements, Events and Tasks to every school role and workspace guard
+- [x] Remove the four standalone department management links from the Chairperson menu
+- [x] Run navigation regressions, full Vitest, automatic typecheck/build and signed-in browser checks

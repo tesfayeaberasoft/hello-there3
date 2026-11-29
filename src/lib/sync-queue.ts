@@ -1,3 +1,4 @@
+import type { SchoolClass } from "@/types/models";
 import type { Phase3Mutation } from "@/types/phase3";
 /**
  * Offline sync queue persisted in IndexedDB. Each record carries a device-generated `clientUuid`
@@ -6,10 +7,11 @@ import type { Phase3Mutation } from "@/types/phase3";
  */
 import { create } from "zustand";
 import { del as idbDel, get as idbGet, set as idbSet } from "idb-keyval";
-import { api, type ApiResult, type AssetIssueInput, type AttendanceInput, type FinancePaymentInput } from "@/services/api";
+import { api, usingMockApi, type ApiResult, type AssetIssueInput, type AttendanceInput, type AttendanceCorrectionInput, type FinancePaymentInput } from "@/services/api";
+import { useDb } from "@/stores/db";
 import { isOnlineNow } from "@/hooks/use-online";
 import { uuid } from "@/lib/format";
-import type { SyncItem, SyncKind, TaskStatus } from "@/types/models";
+import type { OrganizationChange, SyncItem, SyncKind, TaskStatus } from "@/types/models";
 import type { ReturnInput } from "@/lib/rules/assets";
 import { useAuth } from "@/stores/auth";
 import { useTenant } from "@/stores/tenant";
@@ -25,16 +27,22 @@ export function currentScope(): SyncScope {
 
 export type SyncPayload =
   | { kind: "attendance"; data: AttendanceInput }
+  | { kind: "attendance_correct"; data: AttendanceCorrectionInput }
+  | { kind: "organization_save"; data: OrganizationChange }
   | { kind: "task_update"; data: { id: string; status: TaskStatus } }
   | { kind: "asset_issue"; data: AssetIssueInput }
   | { kind: "asset_return"; data: { issueId: string; input: ReturnInput } }
   | { kind: "finance_payment"; data: FinancePaymentInput }
   | { kind: "phase3_save"; data: Phase3Mutation }
-  | { kind: "phase3_read"; data: { id: string } };
+  | { kind: "phase3_read"; data: { id: string } }
+  | { kind: "class_save"; data: SchoolClass };
 
 function send(p: SyncPayload, clientUuid: string): Promise<ApiResult<unknown>> {
   switch (p.kind) {
+    case "organization_save": return api.organization.save(p.data, clientUuid);
+    case "attendance_correct": return api.attendance.correct(p.data, clientUuid);
     case "phase3_save": return api.phase3.save(p.data,clientUuid);
+    case "class_save": return api.classes.save(p.data, clientUuid);
     case "phase3_read": return api.phase3.read(p.data.id,clientUuid);
     case "attendance":
       return api.attendance.submit({ ...p.data, clientUuid });
@@ -180,16 +188,31 @@ export type SubmitOutcome = { ok: true; queued: boolean } | { ok: false; error: 
 
 /** Sends an offline-capable write now, or queues it in IndexedDB when the device is offline. */
 export async function submitOrQueue(payload: SyncPayload, label: string): Promise<SubmitOutcome> {
-  if (!isOnlineNow()) {
-    await useSyncQueue.getState().enqueue(payload, label);
+  const queueLocally = async (): Promise<SubmitOutcome> => {
+    const item = await useSyncQueue.getState().enqueue(payload, label);
+    // The mock adapter reads the on-device store, so pending attendance and organization
+    // writes must also read back there. Replays use the same IDs/clientUuid.
+    if (usingMockApi()) {
+      const db = useDb.getState();
+      const result = payload.kind === "attendance" ? db.submitAttendance({ ...payload.data, clientUuid: item.clientUuid })
+        : payload.kind === "organization_save" ? db.applyOrganizationChange(payload.data)
+        : payload.kind === "class_save" ? db.saveClass(payload.data)
+        : payload.kind === "attendance_correct" ? db.correctAttendance(payload.data.id, payload.data.records, payload.data.reason) : null;
+      if (result && !result.ok) {
+        useSyncQueue.getState().discard(item.clientUuid);
+        return { ok: false, error: result.error, conflict: false };
+      }
+    }
     return { ok: true, queued: true };
+  };
+  if (!isOnlineNow()) {
+    return queueLocally();
   }
   const res = await send(payload, uuid());
   if (res.ok) return { ok: true, queued: false };
   if (res.status === 0) {
     // Network failed mid-request: keep it safe in the queue.
-    await useSyncQueue.getState().enqueue(payload, label);
-    return { ok: true, queued: true };
+    return queueLocally();
   }
   return { ok: false, error: res.error, conflict: !!res.conflict };
 }

@@ -1,3 +1,4 @@
+import { DepartmentReportAction } from '@/components/reports/DepartmentReportAction';
 import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, CalendarClock, GraduationCap, NotebookPen, Plus, Trash2, UserRound } from "lucide-react";
@@ -9,6 +10,8 @@ import { StatusBadge } from "@/components/common/StatusBadge";
 import { RequirePerm } from "@/components/common/RequirePerm";
 import { Fab } from "@/components/common/Fab";
 import { Field } from "@/components/common/Field";
+import { LevelPick } from "@/components/common/LevelPick";
+import { cleanLevel, inLevel, levelsOf } from "@/lib/rules/classes";
 import { Button } from "@/components/ui/button";
 import { Editor, Pick, Records, TabPills, Text, selectClass } from "@/components/finance/ModuleUi";
 import { COURSEWORK_MAX, EXAM_MAX, finalScore, findScheduleConflict, rankClass, teacherAttendanceSummary, validScore, type ScheduleError } from "@/lib/rules/education";
@@ -27,11 +30,11 @@ const DAYS: Weekday[] = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
 const SESSION: TeacherSessionStatus[] = ["completed", "absent", "late"];
 const today = () => new Date().toISOString().slice(0, 10);
 
-type TeacherDraft = { id?: string; fullName: string; phone: string; gender: Gender; status: TeacherStatus; classIds: string[]; joinDate: string };
-type LessonDraft = { id?: string; classId: string; teacherId: string; subject: string; day: Weekday; start: string; end: string; room: string };
+type TeacherDraft = { id?: string; fullName: string; phone: string; gender: Gender; status: TeacherStatus; classIds: string[]; levelKeys?: string[]; joinDate: string };
+type LessonDraft = { id?: string; classId: string; level_id?: string | undefined; teacherId: string; subject: string; day: Weekday; start: string; end: string; room: string };
 
 export function EducationPage() {
-  return <RequirePerm perm="education.view"><Education /></RequirePerm>;
+  return <RequirePerm perm="education.view"><DepartmentReportAction department="education" /><Education /></RequirePerm>;
 }
 
 function Education() {
@@ -49,6 +52,7 @@ function Education() {
   const [tab, setTab] = useUrlTab(TABS, "dashboard");
   const [day, setDay] = useState<Weekday>("sun");
   const [classId, setClassId] = useState(yearClasses[0]?.id ?? "");
+  const [levelId, setLevelId] = useState<string | undefined>(undefined);
   const [teacherEdit, setTeacherEdit] = useState<TeacherDraft | null>(null);
   const [lessonEdit, setLessonEdit] = useState<LessonDraft | null>(null);
   const [attEdit, setAttEdit] = useState<{ teacherId: string; date: string; status: TeacherSessionStatus } | null>(null);
@@ -56,16 +60,17 @@ function Education() {
 
   const tName = (id: string) => teachers.find((x) => x.id === id)?.fullName ?? "—";
   const cName = (id: string) => classes.find((x) => x.id === id)?.name ?? "—";
+  const clName = (id: string, lv?: string) => { const n = levelsOf(classes, id).find((x) => x.id === lv)?.name; return n ? `${cName(id)} — ${n}` : cName(id); };
   const sName = (id: string) => students.find((x) => x.id === id)?.fullName ?? "—";
   const summaries = useMemo(() => teachers.map((tc) => ({ tc, sum: teacherAttendanceSummary(records, tc.id) })), [teachers, records]);
-  const ranked = useMemo(() => (activeYear && classId ? rankClass(assessments, classId, activeYear.id) : []), [assessments, classId, activeYear]);
+  const ranked = useMemo(() => (activeYear && classId ? rankClass(assessments, classId, activeYear.id, levelId) : []), [assessments, classId, activeYear, levelId]);
   const scoredCount = new Set(assessments.filter((a) => a.academicYearId === activeYear?.id).map((a) => a.studentId)).size;
 
   const clash: { error: ScheduleError; withText?: string } | null = useMemo(() => {
     if (!lessonEdit || !activeYear || !lessonEdit.teacherId) return null;
     const r = findScheduleConflict({ ...lessonEdit, tenant_id: tenantId ?? "", academicYearId: activeYear.id }, lessons);
     if (!r) return null;
-    return { error: r.error, ...(r.with ? { withText: `${r.with.subject} · ${cName(r.with.classId)} · ${r.with.start}–${r.with.end}` } : {}) };
+    return { error: r.error, ...(r.with ? { withText: `${r.with.subject} · ${clName(r.with.classId, r.with.level_id)} · ${r.with.start}–${r.with.end}` } : {}) };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [lessonEdit, lessons, activeYear, tenantId]);
 
@@ -79,7 +84,9 @@ function Education() {
     if (!lessonEdit || !activeYear) return;
     if (!lessonEdit.classId || !lessonEdit.teacherId || !lessonEdit.subject.trim()) { toast.error(t.validation.required); return; }
     const cls = classes.find((x) => x.id === lessonEdit.classId);
-    const res = useDb.getState().saveSchedule({ ...lessonEdit, academicYearId: activeYear.id, ...(cls?.division_id ? { division_id: cls.division_id } : {}), ...(cls?.level_id ? { level_id: cls.level_id } : {}) });
+    const { level_id: rawLevel, ...lessonRest } = lessonEdit;
+    const level = cleanLevel(classes, lessonEdit.classId, rawLevel);
+    const res = useDb.getState().saveSchedule({ ...lessonRest, academicYearId: activeYear.id, ...(cls?.division_id ? { division_id: cls.division_id } : {}), ...(level ? { level_id: level } : {}) });
     if (!res.ok) { toast.error(e.errors[res.error as ScheduleError] ?? res.error); return; }
     toast.success(e.saved); setLessonEdit(null);
   };
@@ -90,10 +97,11 @@ function Education() {
     toast.success(e.saved); setAttEdit(null);
   };
   const scoreDraft = scoreEdit ? { coursework: Number(scoreEdit.coursework), exam: Number(scoreEdit.exam) } : null;
+  const scoreLevel = levelId ?? students.find((x) => x.id === scoreEdit?.studentId)?.level_id;
   const saveScore = () => {
     if (!scoreEdit || !scoreDraft || !activeYear) return;
     if (!validScore(scoreDraft)) { toast.error(e.scoreInvalid); return; }
-    const res = useDb.getState().saveAssessment({ ...scoreDraft, subject: scoreEdit.subject, studentId: scoreEdit.studentId, classId, academicYearId: activeYear.id });
+    const res = useDb.getState().saveAssessment({ ...scoreDraft, subject: scoreEdit.subject, studentId: scoreEdit.studentId, classId, academicYearId: activeYear.id, ...(scoreLevel ? { level_id: scoreLevel } : {}) });
     if (!res.ok) { toast.error(res.error); return; }
     toast.success(e.saved); setScoreEdit(null);
   };
@@ -109,7 +117,7 @@ function Education() {
   const todayDay = DAYS[new Date().getDay()] ?? "sun";
   const todayLessons = lessons.filter((l) => l.day === todayDay && l.academicYearId === activeYear?.id).sort((a, b) => a.start.localeCompare(b.start));
   const flagged = summaries.filter((x) => x.sum.flagged);
-  const roster = students.filter((s) => s.status === "active" && (s.classId === classId || s.enrollments.some((x) => x.classId === classId)));
+  const roster = students.filter((s) => s.status === "active" && (s.classId === classId || s.enrollments.some((x) => x.classId === classId)) && inLevel(s.level_id, levelId));
 
   return (
     <div className="pb-24 md:pb-6">
@@ -128,7 +136,6 @@ function Education() {
             { label: e.quick.teacher, icon: UserRound, run: create.teachers.run },
             { label: e.quick.lesson, icon: CalendarClock, run: create.timetable.run },
             { label: e.quick.attendance, icon: ClipboardCheck, run: create.attendance.run },
-            { label: e.quick.score, icon: GraduationCap, run: create.scores.run },
           ]} />}
           <div className="mb-5 grid gap-3 lg:grid-cols-2">
             <OverviewCard title={e.todayLessons}>
@@ -159,7 +166,7 @@ function Education() {
         <Records headers={[e.name, e.code, e.classes, e.status]} emptyTitle={e.noTeachers}
           rows={teachers.map((tc) => ({
             id: tc.id,
-            ...(manage ? { onOpen: () => setTeacherEdit({ id: tc.id, fullName: tc.fullName, phone: tc.phone, gender: tc.gender, status: tc.status, classIds: tc.classIds, joinDate: tc.joinDate }) } : {}),
+            ...(manage ? { onOpen: () => setTeacherEdit({ id: tc.id, fullName: tc.fullName, phone: tc.phone, gender: tc.gender, status: tc.status, classIds: tc.classIds, ...(tc.levelKeys ? { levelKeys: tc.levelKeys } : {}), joinDate: tc.joinDate }) } : {}),
             cells: [tc.fullName, tc.code, tc.classIds.map(cName).join("፣ ") || "—", <StatusBadge label={e.statuses[tc.status]} tone={tc.status === "active" ? "success" : "muted"} />],
           }))} />
       )}
@@ -171,8 +178,8 @@ function Education() {
           <Records headers={[e.start, e.subject, e.class, e.teacher, e.room]} emptyTitle={e.noLessons} list={[0, 1, 2, 3]}
             rows={lessons.filter((l) => l.day === day && l.academicYearId === activeYear?.id).sort((a, b) => a.start.localeCompare(b.start)).map((l) => ({
               id: l.id,
-              ...(manage ? { onOpen: () => setLessonEdit({ id: l.id, classId: l.classId, teacherId: l.teacherId, subject: l.subject, day: l.day, start: l.start, end: l.end, room: l.room }) } : {}),
-              cells: [`${l.start}–${l.end}`, l.subject, cName(l.classId), tName(l.teacherId), l.room || "—"],
+              ...(manage ? { onOpen: () => setLessonEdit({ id: l.id, classId: l.classId, ...(l.level_id ? { level_id: l.level_id } : {}), teacherId: l.teacherId, subject: l.subject, day: l.day, start: l.start, end: l.end, room: l.room }) } : {}),
+              cells: [`${l.start}–${l.end}`, l.subject, clName(l.classId, l.level_id), tName(l.teacherId), l.room || "—"],
             }))} />
         </>
       )}
@@ -189,7 +196,7 @@ function Education() {
       {tab === "scores" && (
         <>
           <p className="mb-3 rounded-xl bg-accent p-3 text-sm text-navy">{e.scoreRule}</p>
-          <div className="mb-3 max-w-sm"><Field label={e.selectClass}><select aria-label={e.selectClass} className={selectClass} value={classId} onChange={(ev) => setClassId(ev.target.value)}>{yearClasses.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field></div>
+          <div className="mb-3 grid max-w-2xl gap-3 sm:grid-cols-2"><Field label={e.selectClass}><select aria-label={e.selectClass} className={selectClass} value={classId} onChange={(ev) => { setClassId(ev.target.value); setLevelId(undefined); }}>{yearClasses.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field><LevelPick classes={classes} classId={classId} value={levelId} onChange={setLevelId} /></div>
           <Records headers={[e.rank, e.student, e.average, e.level, e.subjects]} emptyTitle={e.noScores}
             rows={ranked.map((r) => ({ id: r.studentId, cells: [String(r.rank), sName(r.studentId), String(r.average), e.levels[r.level], String(r.subjects)] }))} />
         </>
@@ -216,6 +223,18 @@ function Education() {
                 </label>
               ))}
             </div>
+            {yearClasses.filter((x) => teacherEdit.classIds.includes(x.id) && levelsOf(classes, x.id).length).map((x) => (
+              <div key={x.id} className="min-w-0 space-y-1">
+                <p className="text-sm text-muted-foreground">{x.name} · {t.students.classLevel} — {t.students.allLevels}</p>
+                <div className="flex flex-wrap gap-2">
+                  {levelsOf(classes, x.id).map((l) => { const key = `${x.id}:${l.id}`; const on = (teacherEdit.levelKeys ?? []).includes(key); return (
+                    <label key={key} className="tap flex min-h-11 items-center gap-2 rounded-xl border px-3 text-sm">
+                      <input type="checkbox" className="h-4 w-4 shrink-0 accent-primary" checked={on} onChange={(ev) => setTeacherEdit({ ...teacherEdit, levelKeys: ev.target.checked ? [...(teacherEdit.levelKeys ?? []), key] : (teacherEdit.levelKeys ?? []).filter((k) => k !== key) })} />
+                      <span className="min-w-0 break-words">{l.name}</span>
+                    </label>); })}
+                </div>
+              </div>
+            ))}
           </fieldset>
         </Editor>
       )}
@@ -223,7 +242,8 @@ function Education() {
       {lessonEdit && (
         <Editor title={lessonEdit.id ? e.editLesson : e.addLesson} close={() => setLessonEdit(null)} submit={saveLesson} busy={false}>
           <div className="grid gap-4 sm:grid-cols-2">
-            <Pick label={e.class} value={lessonEdit.classId} onChange={(v) => setLessonEdit({ ...lessonEdit, classId: v })} options={yearClasses} />
+            <Pick label={e.class} value={lessonEdit.classId} onChange={(v) => setLessonEdit({ ...lessonEdit, classId: v, level_id: undefined })} options={yearClasses} />
+            <LevelPick classes={classes} classId={lessonEdit.classId} value={lessonEdit.level_id} onChange={(v) => setLessonEdit({ ...lessonEdit, level_id: v })} />
             <Pick label={e.teacher} value={lessonEdit.teacherId} onChange={(v) => setLessonEdit({ ...lessonEdit, teacherId: v })} options={teachers.filter((x) => x.status === "active").map((x) => ({ id: x.id, name: x.fullName }))} />
             <Text label={e.subject} value={lessonEdit.subject} onChange={(v) => setLessonEdit({ ...lessonEdit, subject: v })} required />
             <Field label={e.day}><select className={selectClass} value={lessonEdit.day} onChange={(ev) => setLessonEdit({ ...lessonEdit, day: ev.target.value as Weekday })}>{DAYS.map((d) => <option key={d} value={d}>{e.days[d]}</option>)}</select></Field>
@@ -252,7 +272,7 @@ function Education() {
       )}
 
       {scoreEdit && scoreDraft && (
-        <Editor title={`${e.addScore} · ${cName(classId)}`} close={() => setScoreEdit(null)} submit={saveScore} busy={false}>
+        <Editor title={`${e.addScore} · ${clName(classId, levelId)}`} close={() => setScoreEdit(null)} submit={saveScore} busy={false}>
           <Pick label={e.student} value={scoreEdit.studentId} onChange={(v) => setScoreEdit({ ...scoreEdit, studentId: v })} options={roster.map((s) => ({ id: s.id, name: s.fullName }))} />
           <Text label={e.subject} value={scoreEdit.subject} onChange={(v) => setScoreEdit({ ...scoreEdit, subject: v })} required />
           <div className="grid gap-4 sm:grid-cols-2">

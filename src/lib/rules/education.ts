@@ -1,3 +1,4 @@
+import { inLevel } from "@/lib/rules/classes";
 import type { Assessment, LessonSchedule } from "@/types/models";
 
 /** "HH:MM" → minutes since midnight; NaN when malformed. */
@@ -63,10 +64,10 @@ export function performanceLevel(score: number): PerformanceLevel {
 export interface RankedStudent { studentId: string; average: number; subjects: number; rank: number; level: PerformanceLevel }
 
 /** Average of each student's final scores in one class/year; equal averages share a rank (1, 1, 3). */
-export function rankClass(assessments: readonly Assessment[], classId: string, academicYearId: string): RankedStudent[] {
+export function rankClass(assessments: readonly Assessment[], classId: string, academicYearId: string, levelId?: string): RankedStudent[] {
   const by = new Map<string, number[]>();
   for (const a of assessments) {
-    if (a.classId !== classId || a.academicYearId !== academicYearId) continue;
+    if (a.classId !== classId || a.academicYearId !== academicYearId || !inLevel(a.level_id, levelId)) continue;
     by.set(a.studentId, [...(by.get(a.studentId) ?? []), finalScore(a)]);
   }
   const rows = [...by.entries()].map(([studentId, scores]) => ({

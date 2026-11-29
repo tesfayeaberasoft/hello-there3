@@ -1,3 +1,4 @@
+import type { SchoolClass } from "@/types/models";
 import type { Phase3Mutation } from "@/types/phase3";
 /**
  * SSMS `/api/v1` REST client.
@@ -16,7 +17,7 @@ import { checkTenantLogin, findAssignedManager } from "@/lib/rules/login";
 import { DEMO_PASSWORD } from "@/data/mock";
 import { t } from "@/i18n";
 import { uuid } from "@/lib/format";
-import type { AttendanceRecord, AssetIssue, TaskStatus, User } from "@/types/models";
+import type { AttendanceRecord, AttendanceSource, OrganizationChange, AssetIssue, TaskStatus, User } from "@/types/models";
 import type { ReturnInput } from "@/lib/rules/assets";
 
 export type ApiResult<T> =
@@ -143,6 +144,21 @@ route("POST", "/attendance/sessions", (_, body) => {
   return okR(r.value, 201);
 });
 
+route("POST", "/classes", (_, body) => {
+  const r = useDb.getState().saveClass(body as SchoolClass);
+  return r.ok ? okR(null) : errR(r.error, 403);
+});
+
+route("POST", "/organization/records", (_, body) => {
+  const r = useDb.getState().applyOrganizationChange(body as OrganizationChange);
+  return r.ok ? okR(null) : errR(r.error);
+});
+route("PATCH", "/attendance/sessions/:id", (params, body) => {
+  const b = body as AttendanceCorrectionInput;
+  const r = useDb.getState().correctAttendance(params["id"] ?? "", b.records, b.reason);
+  return r.ok ? okR(null) : errR(r.error);
+});
+
 route("PATCH", "/tasks/:id/status", (p, body) => {
   const db = useDb.getState();
   if (!db.tasks.some((x) => x.id === p["id"])) return errR(t.errors.notFound, 404);
@@ -195,14 +211,19 @@ export interface FinancePaymentInput {
 
 export interface AttendanceInput {
   classId: string;
+  source?: AttendanceSource;
+  academicYearId?: string;
   date: string;
   sessionName: string;
   records: AttendanceRecord[];
   clientUuid?: string;
 }
+export interface AttendanceCorrectionInput { id: string; records: AttendanceRecord[]; reason: string; }
 export type AssetIssueInput = Omit<AssetIssue, "id" | "returnedQuantity" | "damagedOnReturn" | "missingOnReturn" | "status">;
 
 export const api = {
+  classes: { save: (data: SchoolClass, key: string) => request("POST", "/classes", data, key) },
+  organization: { save: (data: OrganizationChange, key: string) => request("POST", "/organization/records", data, key) },
   phase3: { save: (data:Phase3Mutation,key:string)=>request("POST","/phase3/records",data,key), read:(id:string,key:string)=>request("POST",`/phase3/records/${encodeURIComponent(id)}/read`,{},key) },
   auth: {
     login: (body: LoginBody) => request<LoginResponse>("POST", "/auth/login", body),
@@ -210,6 +231,7 @@ export const api = {
   },
   attendance: {
     submit: (body: AttendanceInput) => request("POST", "/attendance/sessions", body, body.clientUuid),
+    correct: (data: AttendanceCorrectionInput, key: string) => request("PATCH", `/attendance/sessions/${encodeURIComponent(data.id)}`, data, key),
   },
   tasks: {
     updateStatus: (id: string, status: TaskStatus, clientUuid?: string) =>
