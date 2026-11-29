@@ -113,15 +113,22 @@ export const EDUCATION_NAV: NavItem[] = [
 const HIDDEN_FOR: Partial<Record<Role, string[]>> = {
   school_manager: ["membership", "education", "arts", "communication", "secretary"],
   manager: ["membership", "education", "arts", "communication", "secretary"],
-  teacher: ["education"],
 };
+
+export const TEACHER_NAV: NavItem[] = [
+  { key: "dashboard", to: "/dashboard", label: t.nav.dashboard, short: t.nav.dashboard, icon: LayoutDashboard, perm: "dashboard.view", accent: "brand", group: "main" },
+  { key: "t-schedule", to: "/education", tab: "timetable", label: t.phase2.education.teacherSchedule, short: de.timetableShort, icon: CalendarDays, perm: "education.view", accent: "teal", group: "academic" },
+  { key: "t-scores", to: "/education", tab: "scores", label: t.phase2.education.teacherScores, short: de.scoresShort, icon: NotebookPen, perm: "education.view", accent: "gold", group: "academic" },
+  { key: "classes", to: "/classes", label: t.nav.classes, short: t.nav.classes, icon: School, perm: "classes.view", accent: "teal", group: "academic" },
+  { key: "attendance", to: "/attendance", label: t.nav.attendance, short: t.nav.attendanceShort, icon: ClipboardCheck, perm: "attendance.view", accent: "success", group: "academic" },
+];
 
 /** Four thumb-reach shortcuts per role for the mobile bottom bar. */
 const PRIMARY: Record<LegacyRole, string[]> = {
   manager: ["dashboard", "students", "attendance", "finance"],
   finance: ["dashboard", "finance", "reports", "announcements"],
   asset: ["dashboard", "assets", "events", "reports"],
-  teacher: ["dashboard", "attendance", "students", "announcements"],
+  teacher: ["dashboard", "t-scores", "attendance", "announcements"],
   development: ["dashboard", "development", "tasks", "announcements"],
   mezmur: ["dashboard", "mezmur", "events", "announcements"],
   student: ["dashboard", "attendance", "mezmur", "announcements"],
@@ -146,6 +153,9 @@ export function navFor(role: Role | undefined): NavItem[] {
   if (role === "education_head") {
     return [...EDUCATION_NAV.filter((item) => can(role, item.perm)), ...sharedNavFor(role)];
   }
+  if (role === "teacher") {
+    return [...TEACHER_NAV.filter((item) => can(role, item.perm)), ...sharedNavFor(role)];
+  }
   const hidden = (role && HIDDEN_FOR[role]) || [];
   return NAV.filter((n) => can(role, n.perm) && !hidden.includes(n.key));
 }
@@ -153,7 +163,7 @@ export function navFor(role: Role | undefined): NavItem[] {
 export function primaryNavFor(role: Role | undefined): NavItem[] {
   if (!role) return [];
   if(PHASE3_NAV[role]) return navFor(role).slice(0,4);
-  if (role === "membership_head" || role === "education_head") return navFor(role).slice(0, 4);
+  if (role === "membership_head" || role === "education_head" || role === "teacher") return navFor(role).slice(0, 4);
   return PRIMARY[presentationKey(role)].map((k) => NAV.find((n) => n.key === k)).filter((n): n is NavItem => !!n && can(role, n.perm));
 }
 

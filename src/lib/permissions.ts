@@ -101,7 +101,7 @@ const LEGACY_PERMISSIONS: Record<import("./rules/roles").LegacyRole, Permission[
     "reports.view",
   ],
   asset: [...ALL_VIEW, "assets.view", "assets.manage", "reports.view"],
-  teacher: [...ALL_VIEW, "students.view", "classes.view", "attendance.view", "attendance.record", "education.view"],
+  teacher: [...ALL_VIEW, "classes.view", "attendance.view", "attendance.record", "education.view"],
   development: [
     ...ALL_VIEW,
     "departments.view",

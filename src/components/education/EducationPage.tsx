@@ -3,7 +3,9 @@ import { useMemo, useState } from "react";
 import { toast } from "sonner";
 import { AlertTriangle, CalendarClock, GraduationCap, NotebookPen, Plus, Trash2, UserRound } from "lucide-react";
 import { useDb } from "@/stores/db";
-import { useCan } from "@/hooks/use-session";
+import { useCan, useCurrentUser } from "@/hooks/use-session";
+import { TeacherWorkspace } from "@/components/education/TeacherWorkspace";
+import { submitOrQueue } from "@/lib/sync-queue";
 import { PageHeader } from "@/components/common/PageHeader";
 import { StatCard } from "@/components/common/StatCard";
 import { StatusBadge } from "@/components/common/StatusBadge";
@@ -11,10 +13,10 @@ import { RequirePerm } from "@/components/common/RequirePerm";
 import { Fab } from "@/components/common/Fab";
 import { Field } from "@/components/common/Field";
 import { LevelPick } from "@/components/common/LevelPick";
-import { cleanLevel, inLevel, levelsOf } from "@/lib/rules/classes";
+import { cleanLevel, levelsOf } from "@/lib/rules/classes";
 import { Button } from "@/components/ui/button";
 import { Editor, Pick, Records, TabPills, Text, selectClass } from "@/components/finance/ModuleUi";
-import { COURSEWORK_MAX, EXAM_MAX, finalScore, findScheduleConflict, rankClass, teacherAttendanceSummary, validScore, type ScheduleError } from "@/lib/rules/education";
+import { findScheduleConflict, rankClass, teacherAttendanceSummary, type ScheduleError } from "@/lib/rules/education";
 import type { Gender, TeacherSessionStatus, TeacherStatus, Weekday } from "@/types/models";
 import { t } from "@/i18n";
 import { useUrlTab } from "@/hooks/use-url-tab";
@@ -34,6 +36,8 @@ type TeacherDraft = { id?: string; fullName: string; phone: string; gender: Gend
 type LessonDraft = { id?: string; classId: string; level_id?: string | undefined; teacherId: string; subject: string; day: Weekday; start: string; end: string; room: string };
 
 export function EducationPage() {
+  const user = useCurrentUser();
+  if (user?.role === "teacher") return <TeacherWorkspace />;
   return <RequirePerm perm="education.view"><DepartmentReportAction department="education" /><Education /></RequirePerm>;
 }
 
@@ -56,7 +60,7 @@ function Education() {
   const [teacherEdit, setTeacherEdit] = useState<TeacherDraft | null>(null);
   const [lessonEdit, setLessonEdit] = useState<LessonDraft | null>(null);
   const [attEdit, setAttEdit] = useState<{ teacherId: string; date: string; status: TeacherSessionStatus } | null>(null);
-  const [scoreEdit, setScoreEdit] = useState<{ studentId: string; subject: string; coursework: string; exam: string } | null>(null);
+  const [lessonBusy, setLessonBusy] = useState(false);
 
   const tName = (id: string) => teachers.find((x) => x.id === id)?.fullName ?? "—";
   const cName = (id: string) => classes.find((x) => x.id === id)?.name ?? "—";
@@ -80,15 +84,18 @@ function Education() {
     if (!res.ok) { toast.error(res.error); return; }
     toast.success(e.saved); setTeacherEdit(null);
   };
-  const saveLesson = () => {
-    if (!lessonEdit || !activeYear) return;
+  const saveLesson = async () => {
+    if (!lessonEdit || !activeYear || lessonBusy) return;
     if (!lessonEdit.classId || !lessonEdit.teacherId || !lessonEdit.subject.trim()) { toast.error(t.validation.required); return; }
     const cls = classes.find((x) => x.id === lessonEdit.classId);
     const { level_id: rawLevel, ...lessonRest } = lessonEdit;
     const level = cleanLevel(classes, lessonEdit.classId, rawLevel);
-    const res = useDb.getState().saveSchedule({ ...lessonRest, academicYearId: activeYear.id, ...(cls?.division_id ? { division_id: cls.division_id } : {}), ...(level ? { level_id: level } : {}) });
-    if (!res.ok) { toast.error(e.errors[res.error as ScheduleError] ?? res.error); return; }
-    toast.success(e.saved); setLessonEdit(null);
+    setLessonBusy(true);
+    try {
+      const res = await submitOrQueue({ kind: "schedule_save", data: { ...lessonRest, academicYearId: activeYear.id, ...(cls?.division_id ? { division_id: cls.division_id } : {}), ...(level ? { level_id: level } : {}) } }, `${lessonEdit.subject} — ${clName(lessonEdit.classId, level)}`);
+      if (!res.ok) { toast.error(e.errors[res.error as ScheduleError] ?? res.error); return; }
+      toast.success(res.queued ? e.queued : e.saved); setLessonEdit(null);
+    } catch { toast.error(t.students.failed); } finally { setLessonBusy(false); }
   };
   const saveAtt = () => {
     if (!attEdit) return;
@@ -96,28 +103,16 @@ function Education() {
     if (!res.ok) { toast.error(res.error); return; }
     toast.success(e.saved); setAttEdit(null);
   };
-  const scoreDraft = scoreEdit ? { coursework: Number(scoreEdit.coursework), exam: Number(scoreEdit.exam) } : null;
-  const scoreLevel = levelId ?? students.find((x) => x.id === scoreEdit?.studentId)?.level_id;
-  const saveScore = () => {
-    if (!scoreEdit || !scoreDraft || !activeYear) return;
-    if (!validScore(scoreDraft)) { toast.error(e.scoreInvalid); return; }
-    const res = useDb.getState().saveAssessment({ ...scoreDraft, subject: scoreEdit.subject, studentId: scoreEdit.studentId, classId, academicYearId: activeYear.id, ...(scoreLevel ? { level_id: scoreLevel } : {}) });
-    if (!res.ok) { toast.error(res.error); return; }
-    toast.success(e.saved); setScoreEdit(null);
-  };
-
-  const create: Partial<Record<Tab, { label: string; run: () => void }>> & Record<Exclude<Tab, "dashboard">, { label: string; run: () => void }> = {
+  const create: Partial<Record<Tab, { label: string; run: () => void }>> = {
     teachers: { label: e.addTeacher, run: () => setTeacherEdit({ fullName: "", phone: "", gender: "M", status: "active", classIds: [], joinDate: today() }) },
     timetable: { label: e.addLesson, run: () => setLessonEdit({ classId: yearClasses[0]?.id ?? "", teacherId: "", subject: "", day, start: "08:00", end: "09:00", room: "" }) },
     attendance: { label: e.record, run: () => setAttEdit({ teacherId: teachers[0]?.id ?? "", date: today(), status: "completed" }) },
-    scores: { label: e.addScore, run: () => setScoreEdit({ studentId: "", subject: "", coursework: "", exam: "" }) },
   };
 
-  const action = create[tab] ?? create.teachers;
+  const action = create[tab];
   const todayDay = DAYS[new Date().getDay()] ?? "sun";
   const todayLessons = lessons.filter((l) => l.day === todayDay && l.academicYearId === activeYear?.id).sort((a, b) => a.start.localeCompare(b.start));
   const flagged = summaries.filter((x) => x.sum.flagged);
-  const roster = students.filter((s) => s.status === "active" && (s.classId === classId || s.enrollments.some((x) => x.classId === classId)) && inLevel(s.level_id, levelId));
 
   return (
     <div className="pb-24 md:pb-6">

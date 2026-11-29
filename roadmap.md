@@ -1,5 +1,11 @@
 # SSMS Roadmap
 
+## Current request: SSMS v1.2 completion directive
+- [ ] Add teacher-only assigned-schedule and offline score-entry workspace; make education-head scores read-only
+- [ ] Remove teacher student-list navigation and direct page access
+- [ ] Replace fixed attendance/settings slots with tenant-owned dynamic lesson schedules and offline updates
+- [ ] Add regressions; run full Vitest, typecheck, production build, and signed-in viewport checks
+
 ## Current request: local report initialization and filters
 - [ ] Complete deterministic demo report samples without changing real-school records
 - [ ] Normalize date filters and add safe empty-state recovery

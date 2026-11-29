@@ -27,11 +27,11 @@ import {
   validateReturn,
   type ReturnInput,
 } from "@/lib/rules/assets";
-import { attendanceSource, attendanceRoster, findSessionConflict } from "@/lib/rules/attendance";
+import { attendanceScheduleOptions, attendanceSessionName, attendanceSource, attendanceRoster, findSessionConflict } from "@/lib/rules/attendance";
 import type { AttendanceInput } from "@/services/api";
 import { activatePhase2Samples } from "@/lib/rules/phase2-seed";
 import { completeReportSamples, restoreReportSamples } from "@/lib/rules/report-seed";
-import { findScheduleConflict, validScore, type ScheduleDraft } from "@/lib/rules/education";
+import { findScheduleConflict, teacherCanEnterScore, validScore, type ScheduleDraft } from "@/lib/rules/education";
 import { nextStudentCode } from "@/lib/rules/membership";
 import type { StudentStatus, TeacherSessionStatus } from "@/types/models";
 import { useAuth } from "./auth";
@@ -849,7 +849,9 @@ export const useDb = create<DbState>()(
         },
         saveAssessment: (input) => {
           const s = get();
-          if (!validScore(input) || !input.subject.trim() || !s.students.some((x) => x.id === input.studentId)) return fail(t.validation.required);
+          const actor = s.users.find((user) => user.id === useAuth.getState().userId);
+          if (!validScore(input) || !input.subject.trim()) return fail(t.validation.required);
+          if (!actor || !teacherCanEnterScore(actor, s.teachers, s.classes, s.students, s.lessonSchedules, input)) return fail(t.toast.noPermission);
           const tid = s.tenantId ?? DEFAULT_TENANT_ID;
           const prev = s.assessments.find((a) => a.studentId === input.studentId && a.classId === input.classId && a.academicYearId === input.academicYearId && a.subject.trim() === input.subject.trim());
           const row: Assessment = { ...input, subject: input.subject.trim(), id: prev?.id ?? uuid(), tenant_id: tid };
@@ -927,7 +929,10 @@ export const useDb = create<DbState>()(
           const yearId = cls?.academicYearId ?? input.academicYearId;
           const year = s.academicYears.find(y => y.id === yearId && y.status === "active");
           const groupValid = !!cls || source === "membership" && (input.classId === "membership:all" || s.divisions.some(d => `division:${d.id}` === input.classId && d.tenant_id === (s.tenantId ?? DEFAULT_TENANT_ID) && d.active && !d.archived));
-          if (!groupValid || !year || input.date > todayIso() || input.date < year.startDate || input.date > year.endDate || !s.settings.sessionNames.includes(input.sessionName)) return fail(t.validation.invalid);
+          if (!groupValid || !year || input.date > todayIso() || input.date < year.startDate || input.date > year.endDate) return fail(t.validation.invalid);
+          const slot = attendanceScheduleOptions(s.lessonSchedules, input.classId, year.id, input.date, source).find((lesson) => lesson.id === input.scheduleId);
+          const sessionName = slot ? attendanceSessionName(slot, s.classes, source === "membership") : "";
+          if (!slot || !slot.id || sessionName !== input.sessionName) return fail(t.validation.invalid);
           if (source === "teacher" && !cls?.teacherIds.includes(actor.id) && !actor.classIds?.includes(input.classId)) return fail(t.toast.noPermission);
           const roster = attendanceRoster(s.students, s.classes, input.classId, year.id, source);
           if (!roster.length || input.records.length !== roster.length || new Set(input.records.map(r => r.studentId)).size !== roster.length || input.records.some(r => !roster.some(st => st.id === r.studentId) || !["present", "absent", "late"].includes(r.status))) return fail(t.validation.invalid);
@@ -943,6 +948,7 @@ export const useDb = create<DbState>()(
             recordedBy: actor.id,
             recordedByRole: actor.role,
             createdAt: nowIso(),
+            scheduleId: slot.id,
             ...(input.clientUuid ? { clientUuid: input.clientUuid } : {}),
             records: input.records.map(r => ({ ...r, source })),
           };

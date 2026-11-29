@@ -118,6 +118,8 @@ export interface AttendanceSession {
   academicYearId: string;
   date: string;
   sessionName: string;
+  /** Tenant-owned lesson slot used to record this session. */
+  scheduleId?: string;
   recordedBy: string;
   source?: AttendanceSource;
   recordedByRole?: Role;
@@ -403,6 +405,7 @@ export interface AuditLog {
 export interface SystemSettings {
   schoolName: string;
   expenseThreshold: number;
+  /** Deprecated fixed labels kept only for upgrading older saved data; new attendance uses lessonSchedules. */
   sessionNames: string[];
   defaultCalendar: "et" | "gc";
   defaultLanguage: "am" | "om" | "en";
@@ -412,7 +415,7 @@ export interface SystemSettings {
   acknowledgedExpenseIds: string[];
 }
 
-export type SyncKind = "attendance" | "attendance_correct" | "organization_save" | "task_update" | "asset_issue" | "asset_return" | "finance_payment" | "phase3_save" | "phase3_read" | "class_save";
+export type SyncKind = "attendance" | "attendance_correct" | "organization_save" | "task_update" | "asset_issue" | "asset_return" | "finance_payment" | "phase3_save" | "phase3_read" | "class_save" | "assessment_save" | "schedule_save" | "schedule_remove";
 export type SyncStatus = "pending" | "syncing" | "error" | "conflict" | "synced";
 export interface SyncItem {
   clientUuid: string;
