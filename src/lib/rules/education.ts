@@ -89,6 +89,26 @@ export function rankClass(assessments: readonly Assessment[], classId: string, a
   });
 }
 
+export interface SubjectRank { studentId: string; score: number; rank: number; level: PerformanceLevel }
+
+/** Ranks one subject only, by its score out of 100; equal scores share a rank (1, 1, 3). */
+export function rankSubject(assessments: readonly Assessment[], classId: string, academicYearId: string, subject: string, levelId?: string): SubjectRank[] {
+  const key = subject.trim();
+  if (!key) return [];
+  const by = new Map<string, number>();
+  for (const a of assessments) {
+    if (a.classId !== classId || a.academicYearId !== academicYearId || a.subject.trim() !== key || !inLevel(a.level_id, levelId)) continue;
+    by.set(a.studentId, Math.min(100, Math.max(0, finalScore(a))));
+  }
+  const rows = [...by.entries()].map(([studentId, score]) => ({ studentId, score })).sort((a, b) => b.score - a.score);
+  return rows.map((r) => ({ ...r, rank: rows.findIndex((x) => x.score === r.score) + 1, level: performanceLevel(r.score) }));
+}
+
+/** Subjects in a class/year (optionally one level) that have any recorded score. */
+export function scoredSubjects(assessments: readonly Assessment[], classId: string, academicYearId: string, levelId?: string): string[] {
+  return [...new Set(assessments.filter((a) => a.classId === classId && a.academicYearId === academicYearId && inLevel(a.level_id, levelId)).map((a) => a.subject.trim()).filter(Boolean))].sort();
+}
+
 /** Scheduled vs completed sessions per teacher; flags 2+ absences. */
 export function teacherAttendanceSummary(
   records: readonly { teacherId: string; status: "completed" | "absent" | "late" }[],
@@ -156,6 +176,21 @@ export function teacherCanEnterScore(
     lesson.academicYearId === input.academicYearId &&
     lesson.subject.trim() === input.subject.trim() &&
     (!lesson.level_id || lesson.level_id === level));
+}
+
+/** Subjects the Education department assigned to this teacher for one class/year (and level). */
+export function teacherSubjects(
+  user: Pick<User, "id" | "classIds">,
+  teachers: readonly Teacher[],
+  classes: readonly SchoolClass[],
+  lessons: readonly LessonSchedule[],
+  classId: string,
+  academicYearId: string,
+  levelId?: string,
+): string[] {
+  return [...new Set(assignedLessonsForTeacher(user, teachers, classes, lessons)
+    .filter((l) => l.classId === classId && l.academicYearId === academicYearId && (!levelId || !l.level_id || l.level_id === levelId))
+    .map((l) => l.subject.trim()).filter(Boolean))];
 }
 
 /** Only the Education & Training Department assigns teachers to classes. */

@@ -210,12 +210,15 @@ function rawTenantSeedData(
     }
     return { ...base, users, settings };
   }
-  const activeYear = base.academicYears.find((y) => y.status === "active") ?? base.academicYears[0];
   return {
     ...base,
     phase3Records: [],
     users: manager ? [{ ...manager, tenantId }] : [],
-    classes: base.classes.map((c) => ({ ...c, academicYearId: activeYear?.id ?? c.academicYearId, teacherIds: [] })),
+    // New schools start without classes; the chairperson creates their own names and levels.
+    classes: [],
+    lessonSchedules: [],
+    assessments: [],
+    teachers: [],
     students: [],
     attendanceSessions: [],
     accounts: [],

@@ -16,7 +16,7 @@ import { LevelPick } from "@/components/common/LevelPick";
 import { cleanLevel, levelsOf } from "@/lib/rules/classes";
 import { Button } from "@/components/ui/button";
 import { Editor, Pick, Records, TabPills, Text, selectClass } from "@/components/finance/ModuleUi";
-import { canAssignTeachers, findScheduleConflict, rankClass, teacherAttendanceSummary, type ScheduleError } from "@/lib/rules/education";
+import { canAssignTeachers, findScheduleConflict, rankSubject, scoredSubjects, teacherAttendanceSummary, type ScheduleError } from "@/lib/rules/education";
 import type { Gender, TeacherSessionStatus, TeacherStatus, Weekday } from "@/types/models";
 import { t } from "@/i18n";
 import { useUrlTab } from "@/hooks/use-url-tab";
@@ -69,7 +69,10 @@ function Education() {
   const clName = (id: string, lv?: string) => { const n = levelsOf(classes, id).find((x) => x.id === lv)?.name; return n ? `${cName(id)} — ${n}` : cName(id); };
   const sName = (id: string) => students.find((x) => x.id === id)?.fullName ?? "—";
   const summaries = useMemo(() => teachers.map((tc) => ({ tc, sum: teacherAttendanceSummary(records, tc.id) })), [teachers, records]);
-  const ranked = useMemo(() => (activeYear && classId ? rankClass(assessments, classId, activeYear.id, levelId) : []), [assessments, classId, activeYear, levelId]);
+  const subjectOptions = useMemo(() => (activeYear && classId ? scoredSubjects(assessments, classId, activeYear.id, levelId) : []), [assessments, classId, activeYear, levelId]);
+  const [subjectSel, setSubjectSel] = useState("");
+  const rankSubjectName = subjectOptions.includes(subjectSel) ? subjectSel : subjectOptions[0] ?? "";
+  const ranked = useMemo(() => (activeYear && classId && rankSubjectName ? rankSubject(assessments, classId, activeYear.id, rankSubjectName, levelId) : []), [assessments, classId, activeYear, levelId, rankSubjectName]);
   const scoredCount = new Set(assessments.filter((a) => a.academicYearId === activeYear?.id).map((a) => a.studentId)).size;
 
   const clash: { error: ScheduleError; withText?: string } | null = useMemo(() => {
@@ -193,9 +196,10 @@ function Education() {
       {tab === "scores" && (
         <>
           <p className="mb-3 rounded-xl bg-accent p-3 text-sm text-navy">{e.scoreRule}</p>
-          <div className="mb-3 grid max-w-2xl gap-3 sm:grid-cols-2"><Field label={e.selectClass}><select aria-label={e.selectClass} className={selectClass} value={classId} onChange={(ev) => { setClassId(ev.target.value); setLevelId(undefined); }}>{yearClasses.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field><LevelPick classes={classes} classId={classId} value={levelId} onChange={setLevelId} /></div>
-          <Records headers={[e.rank, e.student, e.average, e.level, e.subjects]} emptyTitle={e.noScores}
-            rows={ranked.map((r) => ({ id: r.studentId, cells: [String(r.rank), sName(r.studentId), String(r.average), e.levels[r.level], String(r.subjects)] }))} />
+          <div className="mb-3 grid max-w-3xl gap-3 sm:grid-cols-3"><Field label={e.selectClass}><select aria-label={e.selectClass} className={selectClass} value={classId} onChange={(ev) => { setClassId(ev.target.value); setLevelId(undefined); }}>{yearClasses.map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}</select></Field><LevelPick classes={classes} classId={classId} value={levelId} onChange={setLevelId} /><Field label={e.rankSubject}><select aria-label={e.rankSubject} className={selectClass} value={rankSubjectName} onChange={(ev) => setSubjectSel(ev.target.value)}>{subjectOptions.map((x) => <option key={x} value={x}>{x}</option>)}</select></Field></div>
+          <p className="mb-3 text-sm text-muted-foreground">{e.rankRule}</p>
+          <Records headers={[e.rank, e.student, e.score100, e.level]} emptyTitle={e.noScores}
+            rows={ranked.map((r) => ({ id: r.studentId, cells: [String(r.rank), sName(r.studentId), String(r.score), e.levels[r.level]] }))} />
         </>
       )}
 

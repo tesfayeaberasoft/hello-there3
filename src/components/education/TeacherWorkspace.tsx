@@ -13,7 +13,7 @@ import { Editor, Pick, Records, Text, selectClass } from "@/components/finance/M
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { inLevel } from "@/lib/rules/classes";
-import { assignedClassesForTeacher, assignedLessonsForTeacher, COURSEWORK_MAX, EXAM_MAX, finalScore, rankClass, searchRoster, teacherCanEnterScore, validScore } from "@/lib/rules/education";
+import { assignedClassesForTeacher, assignedLessonsForTeacher, COURSEWORK_MAX, EXAM_MAX, finalScore, rankSubject, searchRoster, teacherCanEnterScore, teacherSubjects, validScore } from "@/lib/rules/education";
 import { submitOrQueue } from "@/lib/sync-queue";
 import type { Assessment, AssessmentItem } from "@/types/models";
 import { t } from "@/i18n";
@@ -60,13 +60,17 @@ function TeacherScores({ quick }: { quick?: Quick | undefined }) {
     return schoolClass ? `${schoolClass.name}${levelName ? ` — ${levelName}` : ""}` : "—";
   };
   const studentName = (id: string) => db.students.find((student) => student.id === id)?.fullName ?? "—";
-  const classLessons = assignedLessons.filter((lesson) => lesson.classId === effectiveClassId && (!levelId || !lesson.level_id || lesson.level_id === levelId));
-  const subjects = [...new Set(classLessons.map((lesson) => lesson.subject))];
+  const subjects = useMemo(
+    () => user && activeYear && effectiveClassId ? teacherSubjects(user, db.teachers, db.classes, db.lessonSchedules, effectiveClassId, activeYear.id, levelId) : [],
+    [user, db.teachers, db.classes, db.lessonSchedules, effectiveClassId, activeYear, levelId],
+  );
+  const [rankSubjectSel, setRankSubjectSel] = useState("");
+  const rankSubjectName = subjects.includes(rankSubjectSel) ? rankSubjectSel : subjects[0] ?? "";
   const roster = db.students.filter((student) => student.status === "active" && student.enrollments.some((enrollment) => enrollment.classId === effectiveClassId && enrollment.academicYearId === activeYear?.id && enrollment.status === "enrolled") && inLevel(student.level_id, levelId));
   const matches = searchRoster(roster, search);
   const ranked = useMemo(
-    () => activeYear && effectiveClassId ? rankClass(db.assessments, effectiveClassId, activeYear.id, levelId) : [],
-    [db.assessments, effectiveClassId, activeYear, levelId],
+    () => activeYear && effectiveClassId && rankSubjectName ? rankSubject(db.assessments, effectiveClassId, activeYear.id, rankSubjectName, levelId) : [],
+    [db.assessments, effectiveClassId, activeYear, levelId, rankSubjectName],
   );
   const listIds = new Set(searchRoster(roster, listSearch).map((student) => student.id));
   const entered = db.assessments.filter((a) => !!user && teacherCanEnterScore(user, db.teachers, db.classes, db.students, db.lessonSchedules, a) && a.classId === effectiveClassId && a.academicYearId === activeYear?.id && inLevel(a.level_id, levelId) && (!listSearch.trim() || listIds.has(a.studentId)));
@@ -150,14 +154,16 @@ function TeacherScores({ quick }: { quick?: Quick | undefined }) {
     <PageHeader title={e.teacherScores} description={e.teacherWorkspaceHint} icon={NotebookPen} actions={<Button data-testid="teacher-add-score" className="tap hidden min-h-11 md:inline-flex" onClick={openScore}><Plus className="h-4 w-4" />{e.addScore}</Button>} />
     <section data-testid="teacher-scores-view" className="space-y-4">
       <p className="rounded-xl bg-accent p-3 text-sm text-navy">{e.scoreRule}</p>
-      <div className="grid max-w-3xl gap-3 sm:grid-cols-3">
+      <div className="grid max-w-4xl gap-3 sm:grid-cols-2 lg:grid-cols-4">
         <Field label={e.selectClass}><select aria-label={e.selectClass} className={selectClass} value={effectiveClassId} onChange={(event) => { setClassId(event.target.value); setLevelId(undefined); }}>{assignedClasses.map((schoolClass) => <option key={schoolClass.id} value={schoolClass.id}>{schoolClass.name}</option>)}</select></Field>
         <LevelPick classes={db.classes} classId={effectiveClassId} value={levelId} onChange={setLevelId} />
+        <Field label={e.rankSubject}><select aria-label={e.rankSubject} className={selectClass} value={rankSubjectName} onChange={(event) => setRankSubjectSel(event.target.value)}>{subjects.map((subject) => <option key={subject} value={subject}>{subject}</option>)}</select></Field>
         <Field label={e.searchStudent} htmlFor="score-list-search"><Input id="score-list-search" type="search" className="tap min-h-11" value={listSearch} onChange={(event) => setListSearch(event.target.value)} /></Field>
       </div>
-      <Records headers={[e.rank, e.student, e.average, e.level, e.subjects]} emptyTitle={e.noScores} rows={ranked.filter((row) => !listSearch.trim() || listIds.has(row.studentId)).map((row) => ({
+      <p className="text-sm text-muted-foreground">{e.rankRule}</p>
+      <Records headers={[e.rank, e.student, e.score100, e.level]} emptyTitle={e.noScores} rows={ranked.filter((row) => !listSearch.trim() || listIds.has(row.studentId)).map((row) => ({
         id: row.studentId,
-        cells: [String(row.rank), studentName(row.studentId), String(row.average), e.levels[row.level], String(row.subjects)],
+        cells: [String(row.rank), studentName(row.studentId), String(row.score), e.levels[row.level]],
       }))} />
       <h2 className="font-semibold text-navy">{e.enteredScores}</h2>
       <Records headers={[e.student, e.subject, e.final, ""]} emptyTitle={e.noEntered} rows={entered.map((a) => ({
