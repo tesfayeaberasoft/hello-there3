@@ -1,5 +1,12 @@
 # SSMS Roadmap
 
+## Current request: five-point teacher, education and credentials workflow
+- [ ] Remove teacher timetable view and verify schedules inside assigned-class details
+- [ ] Verify editable offline scores, student search, and flexible assessment points
+- [ ] Restrict teacher/class/schedule assignments to education heads
+- [ ] Verify pending teacher accounts and chairperson-only tenant-scoped credentials
+- [ ] Add rule regressions, run full tests, inspect automatic checks, and verify desktop/phone flows
+
 ## Current request: SSMS v1.2 completion directive
 - [ ] Add teacher-only assigned-schedule and offline score-entry workspace; make education-head scores read-only
 - [ ] Remove teacher student-list navigation and direct page access

@@ -159,8 +159,8 @@ route("POST", "/education/schedules", (_, body) => {
 route("DELETE", "/education/schedules/:id", (params) => {
   const id = params["id"] ?? "";
   if (!useDb.getState().lessonSchedules.some((lesson) => lesson.id === id)) return errR(t.errors.notFound, 404);
-  useDb.getState().removeSchedule(id);
-  return okR(null);
+  const result = useDb.getState().removeSchedule(id);
+  return result.ok ? okR(null) : errR(result.error, 403);
 });
 
 route("POST", "/organization/records", (_, body) => {

@@ -55,3 +55,5 @@ use the editor.
 - Report samples are completed only for explicitly designated demo tenants; empty-state restoration fills missing sources without replacing records or credentials, so real-school datasets remain clean.
 - Report windows use an explicit calendar and normalized Gregorian storage dates; undated assessments use academic-year overlap, so valid records are not silently dropped by period or calendar differences.
 - Non-demo schools start with empty Phase 3 department records (no generic samples); store v10 strips untouched `${tenantId}-p3-*` samples, so new schools never show identical ግንኙነት/ኪነ-ጥበብ/መዝሙር/ጸሐፊ report rows.
+
+- Teacher assignments are canonical education records mirrored to class/account links; teacher, schedule, score, and credential mutations validate the active session scope before writing, so stale links or school switches cannot grant access.

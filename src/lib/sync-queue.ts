@@ -205,7 +205,7 @@ export async function submitOrQueue(payload: SyncPayload, label: string): Promis
         : payload.kind === "class_save" ? db.saveClass(payload.data)
         : payload.kind === "assessment_save" ? db.saveAssessment(payload.data)
         : payload.kind === "schedule_save" ? db.saveSchedule(payload.data)
-        : payload.kind === "schedule_remove" ? (db.removeSchedule(payload.data.id), null)
+        : payload.kind === "schedule_remove" ? db.removeSchedule(payload.data.id)
         : payload.kind === "attendance_correct" ? db.correctAttendance(payload.data.id, payload.data.records, payload.data.reason) : null;
       if (result && !result.ok) {
         useSyncQueue.getState().discard(item.clientUuid);

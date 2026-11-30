@@ -42,13 +42,20 @@ export function findScheduleConflict(
 export const COURSEWORK_MAX = 40;
 export const EXAM_MAX = 60;
 
-export function validScore(a: Pick<Assessment, "coursework" | "exam">): boolean {
+type ScoreInput = Pick<Assessment, "coursework" | "exam"> & { items?: Assessment["items"] | undefined };
+
+export function validScore(a: ScoreInput): boolean {
+  if (a.items?.length) return a.items.every((i) => !!i.label.trim() && Number.isFinite(i.score) && Number.isFinite(i.max) && i.max > 0 && i.score >= 0 && i.score <= i.max);
   return Number.isFinite(a.coursework) && Number.isFinite(a.exam) &&
     a.coursework >= 0 && a.coursework <= COURSEWORK_MAX && a.exam >= 0 && a.exam <= EXAM_MAX;
 }
 
-/** Final score out of 100 = coursework (40) + exam (60). */
-export function finalScore(a: Pick<Assessment, "coursework" | "exam">): number {
+/** Normalize custom assessments to 100; retain legacy 40/60 scores unchanged. */
+export function finalScore(a: ScoreInput): number {
+  if (a.items?.length) {
+    const max = a.items.reduce((x, i) => x + i.max, 0);
+    return max > 0 ? Math.round((a.items.reduce((x, i) => x + i.score, 0) / max) * 1000) / 10 : 0;
+  }
   return Math.round((a.coursework + a.exam) * 10) / 10;
 }
 
@@ -109,10 +116,10 @@ export function assignedClassesForTeacher(
   classes: readonly SchoolClass[],
 ): SchoolClass[] {
   const teacher = teacherForUser(teachers, user);
+  if (teacher) return classes.filter((schoolClass) => teacher.classIds.includes(schoolClass.id));
   return classes.filter((schoolClass) =>
     schoolClass.teacherIds.includes(user.id) ||
-    !!user.classIds?.includes(schoolClass.id) ||
-    !!teacher?.classIds.includes(schoolClass.id));
+    !!user.classIds?.includes(schoolClass.id));
 }
 
 /** A teacher sees only lessons assigned to them; account-only legacy assignments fall back to their classes. */
@@ -137,14 +144,36 @@ export function teacherCanEnterScore(
   input: Pick<Assessment, "classId" | "studentId" | "academicYearId" | "subject" | "level_id">,
 ): boolean {
   if (user.role !== "teacher" || !input.subject.trim()) return false;
-  if (!assignedClassesForTeacher(user, teachers, classes).some((schoolClass) => schoolClass.id === input.classId)) return false;
+  if (!assignedClassesForTeacher(user, teachers, classes).some((schoolClass) => schoolClass.id === input.classId && schoolClass.academicYearId === input.academicYearId)) return false;
   const student = students.find((candidate) => candidate.id === input.studentId && candidate.status === "active");
   if (!student?.enrollments.some((enrollment) => enrollment.classId === input.classId && enrollment.academicYearId === input.academicYearId && enrollment.status === "enrolled")) return false;
   const teacher = teacherForUser(teachers, user);
-  if (teacher?.classIds.includes(input.classId) && teacher.levelKeys?.length && !teacherCovers(teacher.classIds, teacher.levelKeys, input.classId, input.level_id)) return false;
+  const level = student.level_id;
+  if (input.level_id && input.level_id !== level) return false;
+  if (teacher && !teacherCovers(teacher.classIds, teacher.levelKeys, input.classId, level)) return false;
   return assignedLessonsForTeacher(user, teachers, classes, lessons).some((lesson) =>
     lesson.classId === input.classId &&
     lesson.academicYearId === input.academicYearId &&
     lesson.subject.trim() === input.subject.trim() &&
-    (!lesson.level_id || !input.level_id || lesson.level_id === input.level_id));
+    (!lesson.level_id || lesson.level_id === level));
+}
+
+/** Only the Education & Training Department assigns teachers to classes. */
+export function canAssignTeachers(role: string | undefined): boolean {
+  return role === "education_head";
+}
+
+/** One class's lessons, ordered by weekday then start time. */
+export function classSchedule(lessons: readonly LessonSchedule[], classId: string, academicYearId?: string): LessonSchedule[] {
+  const order = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"];
+  return lessons
+    .filter((l) => l.classId === classId && (!academicYearId || l.academicYearId === academicYearId))
+    .sort((a, b) => order.indexOf(a.day) - order.indexOf(b.day) || a.start.localeCompare(b.start));
+}
+
+/** Score-entry student search by name, code or id (case-insensitive). */
+export function searchRoster<S extends Pick<Student, "id" | "fullName" | "code">>(students: readonly S[], query: string): S[] {
+  const q = query.trim().toLowerCase();
+  if (!q) return [...students];
+  return students.filter((s) => s.fullName.toLowerCase().includes(q) || s.code.toLowerCase().includes(q) || s.id.toLowerCase() === q);
 }

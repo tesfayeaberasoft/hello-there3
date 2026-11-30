@@ -16,7 +16,7 @@ import { LevelPick } from "@/components/common/LevelPick";
 import { cleanLevel, levelsOf } from "@/lib/rules/classes";
 import { Button } from "@/components/ui/button";
 import { Editor, Pick, Records, TabPills, Text, selectClass } from "@/components/finance/ModuleUi";
-import { findScheduleConflict, rankClass, teacherAttendanceSummary, type ScheduleError } from "@/lib/rules/education";
+import { canAssignTeachers, findScheduleConflict, rankClass, teacherAttendanceSummary, type ScheduleError } from "@/lib/rules/education";
 import type { Gender, TeacherSessionStatus, TeacherStatus, Weekday } from "@/types/models";
 import { t } from "@/i18n";
 import { useUrlTab } from "@/hooks/use-url-tab";
@@ -51,6 +51,8 @@ function Education() {
   const students = useDb((s) => s.students);
   const tenantId = useDb((s) => s.tenantId);
   const manage = useCan("education.manage");
+  const user = useCurrentUser();
+  const assign = canAssignTeachers(user?.role);
   const activeYear = years.find((y) => y.status === "active") ?? years[0];
   const yearClasses = classes.filter((x) => !activeYear || x.academicYearId === activeYear.id);
   const [tab, setTab] = useUrlTab(TABS, "dashboard");
@@ -103,13 +105,13 @@ function Education() {
     if (!res.ok) { toast.error(res.error); return; }
     toast.success(e.saved); setAttEdit(null);
   };
-  const create: Partial<Record<Tab, { label: string; run: () => void }>> = {
+  const create: Record<"teachers" | "timetable" | "attendance", { label: string; run: () => void }> = {
     teachers: { label: e.addTeacher, run: () => setTeacherEdit({ fullName: "", phone: "", gender: "M", status: "active", classIds: [], joinDate: today() }) },
     timetable: { label: e.addLesson, run: () => setLessonEdit({ classId: yearClasses[0]?.id ?? "", teacherId: "", subject: "", day, start: "08:00", end: "09:00", room: "" }) },
     attendance: { label: e.record, run: () => setAttEdit({ teacherId: teachers[0]?.id ?? "", date: today(), status: "completed" }) },
   };
 
-  const action = create[tab];
+  const action = tab === "teachers" || tab === "timetable" || tab === "attendance" ? create[tab] : undefined;
   const todayDay = DAYS[new Date().getDay()] ?? "sun";
   const todayLessons = lessons.filter((l) => l.day === todayDay && l.academicYearId === activeYear?.id).sort((a, b) => a.start.localeCompare(b.start));
   const flagged = summaries.filter((x) => x.sum.flagged);
@@ -117,7 +119,7 @@ function Education() {
   return (
     <div className="pb-24 md:pb-6">
       {tab !== "dashboard" && <BackToDashboard to="/education" />}
-      <PageHeader title={tab === "dashboard" ? de.home : de[tab]} description={tab === "dashboard" ? e.description : e.views[tab]} icon={NotebookPen} actions={manage && tab !== "dashboard" ? <Button className="tap hidden min-h-11 md:inline-flex" onClick={action.run}><Plus className="h-4 w-4" />{action.label}</Button> : undefined} />
+      <PageHeader title={tab === "dashboard" ? de.home : de[tab]} description={tab === "dashboard" ? e.description : e.views[tab]} icon={NotebookPen} actions={manage && action && (tab === "attendance" || assign) ? <Button className="tap hidden min-h-11 md:inline-flex" onClick={action?.run}><Plus className="h-4 w-4" />{action?.label}</Button> : undefined} />
 
       {tab === "dashboard" && (
         <>
@@ -128,8 +130,8 @@ function Education() {
             <StatCard label={e.scored} value={scoredCount} icon={GraduationCap} />
           </div>
           {manage && <QuickActions actions={[
-            { label: e.quick.teacher, icon: UserRound, run: create.teachers.run },
-            { label: e.quick.lesson, icon: CalendarClock, run: create.timetable.run },
+            ...(assign ? [{ label: e.quick.teacher, icon: UserRound, run: create.teachers.run },
+            { label: e.quick.lesson, icon: CalendarClock, run: create.timetable.run }] : []),
             { label: e.quick.attendance, icon: ClipboardCheck, run: create.attendance.run },
           ]} />}
           <div className="mb-5 grid gap-3 lg:grid-cols-2">
@@ -161,7 +163,7 @@ function Education() {
         <Records headers={[e.name, e.code, e.classes, e.status]} emptyTitle={e.noTeachers}
           rows={teachers.map((tc) => ({
             id: tc.id,
-            ...(manage ? { onOpen: () => setTeacherEdit({ id: tc.id, fullName: tc.fullName, phone: tc.phone, gender: tc.gender, status: tc.status, classIds: tc.classIds, ...(tc.levelKeys ? { levelKeys: tc.levelKeys } : {}), joinDate: tc.joinDate }) } : {}),
+            ...(assign ? { onOpen: () => setTeacherEdit({ id: tc.id, fullName: tc.fullName, phone: tc.phone, gender: tc.gender, status: tc.status, classIds: tc.classIds, ...(tc.levelKeys ? { levelKeys: tc.levelKeys } : {}), joinDate: tc.joinDate }) } : {}),
             cells: [tc.fullName, tc.code, tc.classIds.map(cName).join("፣ ") || "—", <StatusBadge label={e.statuses[tc.status]} tone={tc.status === "active" ? "success" : "muted"} />],
           }))} />
       )}
@@ -173,7 +175,7 @@ function Education() {
           <Records headers={[e.start, e.subject, e.class, e.teacher, e.room]} emptyTitle={e.noLessons} list={[0, 1, 2, 3]}
             rows={lessons.filter((l) => l.day === day && l.academicYearId === activeYear?.id).sort((a, b) => a.start.localeCompare(b.start)).map((l) => ({
               id: l.id,
-              ...(manage ? { onOpen: () => setLessonEdit({ id: l.id, classId: l.classId, ...(l.level_id ? { level_id: l.level_id } : {}), teacherId: l.teacherId, subject: l.subject, day: l.day, start: l.start, end: l.end, room: l.room }) } : {}),
+              ...(assign ? { onOpen: () => setLessonEdit({ id: l.id, classId: l.classId, ...(l.level_id ? { level_id: l.level_id } : {}), teacherId: l.teacherId, subject: l.subject, day: l.day, start: l.start, end: l.end, room: l.room }) } : {}),
               cells: [`${l.start}–${l.end}`, l.subject, clName(l.classId, l.level_id), tName(l.teacherId), l.room || "—"],
             }))} />
         </>
@@ -197,9 +199,9 @@ function Education() {
         </>
       )}
 
-      {manage && tab !== "dashboard" && <Fab label={action.label} onClick={action.run} />}
+      {manage && action && (tab === "attendance" || assign) && <Fab label={action.label} onClick={action.run} />}
 
-      {teacherEdit && (
+      {teacherEdit && assign && (
         <Editor title={teacherEdit.id ? e.editTeacher : e.addTeacher} close={() => setTeacherEdit(null)} submit={saveTeacher} busy={false}>
           <Text label={e.name} value={teacherEdit.fullName} onChange={(v) => setTeacherEdit({ ...teacherEdit, fullName: v })} required />
           <div className="grid gap-4 sm:grid-cols-2">
@@ -234,7 +236,7 @@ function Education() {
         </Editor>
       )}
 
-      {lessonEdit && (
+      {lessonEdit && assign && (
         <Editor title={lessonEdit.id ? e.editLesson : e.addLesson} close={() => setLessonEdit(null)} submit={saveLesson} busy={false}>
           <div className="grid gap-4 sm:grid-cols-2">
             <Pick label={e.class} value={lessonEdit.classId} onChange={(v) => setLessonEdit({ ...lessonEdit, classId: v, level_id: undefined })} options={yearClasses} />
@@ -253,7 +255,7 @@ function Education() {
             </div>
           )}
           {lessonEdit.id && manage && (
-            <Button type="button" variant="outline" className="tap min-h-11 w-full text-destructive" onClick={() => { useDb.getState().removeSchedule(lessonEdit.id!); setLessonEdit(null); toast.success(e.saved); }}><Trash2 className="h-4 w-4" />{e.removeLesson}</Button>
+            <Button type="button" variant="outline" className="tap min-h-11 w-full text-destructive" onClick={() => { if (lessonEdit.id) useDb.getState().removeSchedule(lessonEdit.id); setLessonEdit(null); toast.success(e.saved); }}><Trash2 className="h-4 w-4" />{e.removeLesson}</Button>
           )}
         </Editor>
       )}
@@ -266,19 +268,6 @@ function Education() {
         </Editor>
       )}
 
-      {scoreEdit && scoreDraft && (
-        <Editor title={`${e.addScore} · ${clName(classId, levelId)}`} close={() => setScoreEdit(null)} submit={saveScore} busy={false}>
-          <Pick label={e.student} value={scoreEdit.studentId} onChange={(v) => setScoreEdit({ ...scoreEdit, studentId: v })} options={roster.map((s) => ({ id: s.id, name: s.fullName }))} />
-          <Text label={e.subject} value={scoreEdit.subject} onChange={(v) => setScoreEdit({ ...scoreEdit, subject: v })} required />
-          <div className="grid gap-4 sm:grid-cols-2">
-            <Text label={e.coursework} type="number" min={0} step="0.5" value={scoreEdit.coursework} onChange={(v) => setScoreEdit({ ...scoreEdit, coursework: v })} required />
-            <Text label={e.exam} type="number" min={0} step="0.5" value={scoreEdit.exam} onChange={(v) => setScoreEdit({ ...scoreEdit, exam: v })} required />
-          </div>
-          <p className={validScore(scoreDraft) ? "rounded-xl bg-accent p-3 text-sm font-semibold text-navy" : "rounded-xl bg-destructive/10 p-3 text-sm text-destructive"}>
-            {validScore(scoreDraft) ? `${e.final}: ${finalScore(scoreDraft)}` : `${e.scoreInvalid} (${COURSEWORK_MAX} + ${EXAM_MAX})`}
-          </p>
-        </Editor>
-      )}
     </div>
   );
 }
