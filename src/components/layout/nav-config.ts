@@ -1,10 +1,10 @@
 import {
+  ArrowRightLeft,
   BarChart3,
   Building2,
   Contact,
   NotebookPen,
   UsersRound,
-  BookOpenCheck,
   CalendarDays,
   ClipboardCheck,
   GraduationCap,
@@ -22,7 +22,8 @@ import {
 import { t } from "@/i18n";
 import type { Accent } from "@/lib/accent";
 import { can, type Permission } from "@/lib/permissions";
-import type { Role } from "@/types/models";
+import type { Department, Role, RoleHolder } from "@/types/models";
+import { assignmentPermissions, departmentSections, type DepartmentSection } from "@/lib/rules/leadership-assignments";
 import { presentationKey, type LegacyRole } from "@/lib/rules/roles";
 
 export type NavPath =
@@ -31,6 +32,7 @@ export type NavPath =
   | "/classes"
   | "/attendance"
   | "/membership"
+  | "/leadership"
   | "/education"
   | "/finance"
   | "/assets"
@@ -45,7 +47,8 @@ export type NavPath =
   | "/tasks"
   | "/announcements"
   | "/reports"
-  | "/admin";
+  | "/admin"
+  | "/department";
 
 export interface NavItem {
   key: string;
@@ -58,6 +61,8 @@ export interface NavItem {
   group: keyof typeof t.nav.groups;
   /** Optional department section, carried as `?tab=` on the department page. */
   tab?: string;
+  /** Department a leadership item manages, carried as `?d=`. */
+  dept?: string;
 }
 
 export const NAV: NavItem[] = [
@@ -66,6 +71,7 @@ export const NAV: NavItem[] = [
   { key: "classes", to: "/classes", label: t.nav.classes, short: t.nav.classes, icon: School, perm: "classes.view", accent: "teal", group: "academic" },
   { key: "attendance", to: "/attendance", label: t.nav.attendance, short: t.nav.attendanceShort, icon: ClipboardCheck, perm: "attendance.view", accent: "success", group: "academic" },
   { key: "membership", to: "/membership", label: t.phase2.membership.title, short: t.phase2.membership.short, icon: Contact, perm: "membership.view", accent: "sky", group: "academic" },
+  { key: "leadership", to: "/leadership", label: t.membershipLeadership.tabs.leaders, short: t.membershipLeadership.tabs.leaders, icon: UsersRound, perm: "leadership.view", accent: "teal", group: "community" },
   { key: "education", to: "/education", label: t.phase2.education.title, short: t.phase2.education.short, icon: NotebookPen, perm: "education.view", accent: "teal", group: "academic" },
   { key: "finance", to: "/finance", label: t.nav.finance, short: t.nav.finance, icon: Wallet, perm: "finance.view", accent: "gold", group: "operations" },
   { key: "assets", to: "/assets", label: t.nav.assets, short: t.nav.assets, icon: Package, perm: "assets.view", accent: "orange", group: "operations" },
@@ -97,7 +103,7 @@ export const MEMBERSHIP_NAV: NavItem[] = [
   { key: "m-register", to: "/membership", tab: "members", label: dm.register, short: dm.registerShort, icon: UsersRound, perm: "membership.view", accent: "sky", group: "academic" },
   { key: "m-attendance", to: "/attendance", label: dm.attendance, short: dm.attendanceShort, icon: ClipboardCheck, perm: "attendance.view", accent: "success", group: "academic" },
   { key: "m-followup", to: "/membership", tab: "followUp", label: dm.followUp, short: dm.followUpShort, icon: Contact, perm: "membership.view", accent: "rose", group: "academic" },
-  { key: "m-roles", to: "/membership", tab: "roles", label: dm.roles, short: dm.rolesShort, icon: BookOpenCheck, perm: "membership.view", accent: "teal", group: "academic" },
+  { key: "m-lifecycle", to: "/membership", tab: "lifecycle", label: t.membershipLeadership.membershipHistory, short: t.membershipLeadership.tabs.history, icon: ArrowRightLeft, perm: "membership.view", accent: "sky", group: "academic" },
 ];
 
 /** Standalone Education & Training Department workspace (education_head only). */
@@ -122,13 +128,19 @@ export const TEACHER_NAV: NavItem[] = [
   { key: "attendance", to: "/attendance", label: t.nav.attendance, short: t.nav.attendanceShort, icon: ClipboardCheck, perm: "attendance.view", accent: "success", group: "academic" },
 ];
 
+export const DEVELOPMENT_NAV: NavItem[] = [
+  { key: "dashboard", to: "/dashboard", label: t.nav.dashboard, short: t.nav.dashboard, icon: LayoutDashboard, perm: "dashboard.view", accent: "brand", group: "main" },
+  { key: "development", to: "/development", label: t.nav.development, short: t.nav.development, icon: Sprout, perm: "development.view", accent: "success", group: "community" },
+  { key: "reports", to: "/reports", label: t.nav.reports, short: t.nav.reports, icon: BarChart3, perm: "reports.view", accent: "teal", group: "system" },
+];
+
 /** Four thumb-reach shortcuts per role for the mobile bottom bar. */
 const PRIMARY: Record<LegacyRole, string[]> = {
   manager: ["dashboard", "students", "attendance", "finance"],
   finance: ["dashboard", "finance", "reports", "announcements"],
   asset: ["dashboard", "assets", "events", "reports"],
   teacher: ["dashboard", "t-scores", "attendance", "announcements"],
-  development: ["dashboard", "development", "tasks", "announcements"],
+  development: ["dashboard", "development", "reports", "announcements"],
   mezmur: ["dashboard", "mezmur", "events", "announcements"],
   student: ["dashboard", "attendance", "mezmur", "announcements"],
 };
@@ -155,6 +167,9 @@ export function navFor(role: Role | undefined): NavItem[] {
   if (role === "teacher") {
     return [...TEACHER_NAV.filter((item) => can(role, item.perm)), ...sharedNavFor(role)];
   }
+  if (role === "development_head" || role === "development") {
+    return [...DEVELOPMENT_NAV.filter((item) => can(role, item.perm)), ...sharedNavFor(role)];
+  }
   const hidden = (role && HIDDEN_FOR[role]) || [];
   return NAV.filter((n) => can(role, n.perm) && !hidden.includes(n.key));
 }
@@ -172,4 +187,19 @@ export function homeNavPath(role: Role | undefined): NavPath {
   if (role === "membership_head") return "/membership";
   if (role === "education_head") return "/education";
   return "/dashboard";
+}
+
+const SECTION_ICONS: Record<DepartmentSection, LucideIcon> = {
+  overview: Building2, members: UsersRound, tasks: ListTodo, schedule: CalendarDays, reports: BarChart3, history: ArrowRightLeft,
+};
+
+/** "Department management" items for a student's selected active assignment; none without one. */
+export function leadershipNavFor(assignment: RoleHolder | undefined, departments: readonly Department[]): NavItem[] {
+  const dept = assignment?.departmentId;
+  if (!assignment || !dept) return [];
+  return departmentSections(assignmentPermissions(assignment, departments)).map((section) => ({
+    key: `ld-${section}`, to: "/department", label: t.studentLeadership.nav[section], short: t.studentLeadership.tabs[section],
+    icon: SECTION_ICONS[section], perm: "dashboard.view", accent: "navy", group: "department", dept,
+    ...(section === "overview" ? {} : { tab: section }),
+  }));
 }

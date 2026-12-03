@@ -72,16 +72,18 @@ export interface RankedStudent { studentId: string; average: number; subjects: n
 
 /** Average of each student's final scores in one class/year; equal averages share a rank (1, 1, 3). */
 export function rankClass(assessments: readonly Assessment[], classId: string, academicYearId: string, levelId?: string): RankedStudent[] {
-  const by = new Map<string, number[]>();
+  const by = new Map<string, Map<string, number>>();
   for (const a of assessments) {
     if (a.classId !== classId || a.academicYearId !== academicYearId || !inLevel(a.level_id, levelId)) continue;
-    by.set(a.studentId, [...(by.get(a.studentId) ?? []), finalScore(a)]);
+    const subjects = by.get(a.studentId) ?? new Map<string, number>();
+    subjects.set(a.subject.trim(), finalScore(a));
+    by.set(a.studentId, subjects);
   }
-  const rows = [...by.entries()].map(([studentId, scores]) => ({
+  const rows = [...by.entries()].map(([studentId, subjects]) => { const scores = [...subjects.values()]; return ({
     studentId,
     average: Math.round((scores.reduce((x, y) => x + y, 0) / scores.length) * 10) / 10,
     subjects: scores.length,
-  }));
+  }); });
   rows.sort((a, b) => b.average - a.average);
   return rows.map((r, i) => {
     const firstEqual = rows.findIndex((x) => x.average === r.average);
@@ -211,4 +213,21 @@ export function searchRoster<S extends Pick<Student, "id" | "fullName" | "code">
   const q = query.trim().toLowerCase();
   if (!q) return [...students];
   return students.filter((s) => s.fullName.toLowerCase().includes(q) || s.code.toLowerCase().includes(q) || s.id.toLowerCase() === q);
+}
+
+export interface StudentTimetableRow { id: string; day: LessonSchedule["day"]; start: string; end: string; subject: string; teacherName: string; room: string }
+
+/** A student's full class timetable: same school, own class (and class year), own level or whole-class lessons only. */
+export function studentTimetable(
+  student: Pick<Student, "classId" | "level_id"> & { tenantId?: string } | undefined,
+  tenantId: string | null | undefined,
+  classes: readonly Pick<SchoolClass, "id" | "academicYearId">[],
+  lessons: readonly LessonSchedule[],
+  teachers: readonly Pick<Teacher, "id" | "fullName" | "tenant_id">[],
+): StudentTimetableRow[] {
+  if (!student || !tenantId || (student.tenantId && student.tenantId !== tenantId)) return [];
+  const yearId = classes.find((c) => c.id === student.classId)?.academicYearId;
+  return classSchedule(lessons.filter((l) => l.tenant_id === tenantId && (!l.level_id || l.level_id === student.level_id)), student.classId, yearId)
+    .map((l) => ({ id: l.id, day: l.day, start: l.start, end: l.end, subject: l.subject, room: l.room,
+      teacherName: teachers.find((x) => x.id === l.teacherId && x.tenant_id === tenantId)?.fullName ?? "" }));
 }

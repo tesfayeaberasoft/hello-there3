@@ -44,6 +44,8 @@ export type Permission =
   | "export_reports"
   | "membership.view"
   | "membership.manage"
+  | "leadership.view"
+  | "leadership.manage"
   | "education.view"
   | "education.manage"
   | "admin.users"
@@ -84,6 +86,8 @@ const LEGACY_PERMISSIONS: Record<import("./rules/roles").LegacyRole, Permission[
     "reports.view",
     "membership.view",
     "membership.manage",
+    "leadership.view",
+    "leadership.manage",
     "education.view",
     "education.manage",
     // System administration (merged from the former System Administrator role)
@@ -108,6 +112,7 @@ const LEGACY_PERMISSIONS: Record<import("./rules/roles").LegacyRole, Permission[
     "development.view",
     "development.manage",
     "announcements.create_department",
+    "reports.view",
   ],
   mezmur: [
     ...ALL_VIEW,
@@ -132,11 +137,12 @@ export const ROLE_PERMISSIONS: Record<Role, Permission[]> = {
   asset_head: LEGACY_PERMISSIONS.asset,
   mezmur_head: LEGACY_PERMISSIONS.mezmur,
   arts_head: [...ALL_VIEW, "departments.view", "arts.view", "arts.manage", "announcements.create_department"],
+  development_head: LEGACY_PERMISSIONS.development,
   department_member: [...ALL_VIEW, "departments.view"],
 };
 
 export function can(role: Role | undefined, perm: Permission): boolean {
   if (!role) return false;
-  if (perm === 'reports.view' || perm === 'export_reports') return ['school_manager','manager','membership_head','education_head','finance_head','finance','asset_head','asset','mezmur_head','mezmur','arts_head','communication_head','secretary'].includes(role);
+  if (perm === 'reports.view' || perm === 'export_reports') return ['school_manager','manager','membership_head','education_head','finance_head','finance','asset_head','asset','mezmur_head','mezmur','arts_head','communication_head','secretary','development_head','development'].includes(role);
   return ROLE_PERMISSIONS[role]?.includes(perm) ?? false;
 }

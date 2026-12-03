@@ -73,7 +73,7 @@ export function BackToDashboard({ to }: { to: "/membership" | "/education" | `/$
     <Link
       to={scope(to) as never}
       search={{} as never}
-      className="tap mb-3 inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-navy"
+      className="tap inline-flex min-h-11 items-center gap-1.5 text-sm font-medium text-muted-foreground hover:text-navy"
     >
       <ArrowLeft className="h-4 w-4" />
       {c.backToDashboard}

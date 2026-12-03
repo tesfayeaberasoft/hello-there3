@@ -10,7 +10,9 @@ describe("role-isolated navigation", () => {
     const hidden = ["membership", "education", "arts", "communication", "secretary"];
     const expected = NAV.filter((n) => can("school_manager", n.perm) && !hidden.includes(n.key)).map((n) => n.key);
     expect(keys("school_manager")).toEqual(expected);
-    expect(keys("school_manager")).toEqual(expect.arrayContaining(["dashboard", "students", "classes", "attendance", "finance", "assets", "reports", "mezmur", "events", "tasks", "announcements", "departments", "admin"]));
+    expect(keys("school_manager")).toEqual(expect.arrayContaining(["dashboard", "students", "classes", "attendance", "finance", "assets", "reports", "mezmur", "events", "tasks", "announcements", "departments", "admin", "leadership"]));
+    expect(can("school_manager", "leadership.view")).toBe(true);
+    expect(can("school_manager", "leadership.manage")).toBe(true);
     for (const k of hidden) expect(keys("school_manager")).not.toContain(k);
   });
   it("teacher has class details and score entry without a standalone timetable", () => {
@@ -21,7 +23,10 @@ describe("role-isolated navigation", () => {
     expect(can("teacher", "students.view")).toBe(false);
   });
   it("membership head keeps its workspace plus the four shared pages", () => {
-    expect(keys("membership_head")).toEqual(["m-home", "m-register", "m-attendance", "m-followup", "m-roles", "events", "tasks", "mezmur", "announcements"]);
+    expect(keys("membership_head")).toEqual(["m-home", "m-register", "m-attendance", "m-followup", "m-lifecycle", "events", "tasks", "mezmur", "announcements"]);
+    expect(keys("membership_head")).not.toContain("leadership");
+    expect(can("membership_head", "leadership.view")).toBe(false);
+    expect(can("membership_head", "leadership.manage")).toBe(false);
     expect(navFor("membership_head").filter((n) => n.key.startsWith("m-")).every((n) => n.to === "/membership" || n.to === "/attendance")).toBe(true);
     expect(primaryNavFor("membership_head").every((n) => n.key.startsWith("m-"))).toBe(true);
     expect(homeRouteForRole("membership_head")).toBe("/$schoolSlug/membership");

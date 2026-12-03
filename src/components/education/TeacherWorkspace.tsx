@@ -1,5 +1,5 @@
 import { useMemo, useState } from "react";
-import { NotebookPen, Pencil, Plus, Trash2 } from "lucide-react";
+import { NotebookPen, Plus, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { useDb } from "@/stores/db";
 import { useCurrentUser } from "@/hooks/use-session";
@@ -68,12 +68,12 @@ function TeacherScores({ quick }: { quick?: Quick | undefined }) {
   const rankSubjectName = subjects.includes(rankSubjectSel) ? rankSubjectSel : subjects[0] ?? "";
   const roster = db.students.filter((student) => student.status === "active" && student.enrollments.some((enrollment) => enrollment.classId === effectiveClassId && enrollment.academicYearId === activeYear?.id && enrollment.status === "enrolled") && inLevel(student.level_id, levelId));
   const matches = searchRoster(roster, search);
+  const scopedAssessments = db.assessments.filter((assessment) => !!user && assessment.tenant_id === db.tenantId && assessment.classId === effectiveClassId && assessment.academicYearId === activeYear?.id && inLevel(assessment.level_id, levelId) && teacherCanEnterScore(user, db.teachers, db.classes, db.students, db.lessonSchedules, assessment));
   const ranked = useMemo(
-    () => activeYear && effectiveClassId && rankSubjectName ? rankSubject(db.assessments, effectiveClassId, activeYear.id, rankSubjectName, levelId) : [],
-    [db.assessments, effectiveClassId, activeYear, levelId, rankSubjectName],
+    () => activeYear && effectiveClassId && rankSubjectName ? rankSubject(scopedAssessments, effectiveClassId, activeYear.id, rankSubjectName, levelId) : [],
+    [scopedAssessments, effectiveClassId, activeYear, levelId, rankSubjectName],
   );
   const listIds = new Set(searchRoster(roster, listSearch).map((student) => student.id));
-  const entered = db.assessments.filter((a) => !!user && teacherCanEnterScore(user, db.teachers, db.classes, db.students, db.lessonSchedules, a) && a.classId === effectiveClassId && a.academicYearId === activeYear?.id && inLevel(a.level_id, levelId) && (!listSearch.trim() || listIds.has(a.studentId)));
 
   const items: AssessmentItem[] | undefined = scoreEdit?.mode === "custom"
     ? scoreEdit.items.map((i) => ({ id: i.id, label: i.label.trim(), score: Number(i.score), max: Number(i.max) }))
@@ -87,6 +87,10 @@ function TeacherScores({ quick }: { quick?: Quick | undefined }) {
 
   const openScore = () => { setSearch(""); setScoreEdit(blank(subjects[0] ?? "")); };
   const editScore = (a: Assessment) => { setSearch(""); setScoreEdit({ studentId: a.studentId, subject: a.subject, ...fromAssessment(a) }); };
+  const openRankedScore = (studentId: string) => {
+    const assessment = scopedAssessments.find((candidate) => candidate.studentId === studentId && candidate.subject.trim() === rankSubjectName);
+    if (assessment) editScore(assessment);
+  };
   const changeScoreSelection = (patch: Partial<Pick<ScoreDraft, "studentId" | "subject">>) => {
     if (!scoreEdit) return;
     const next = { ...scoreEdit, ...patch };
@@ -121,8 +125,22 @@ function TeacherScores({ quick }: { quick?: Quick | undefined }) {
     ? [...roster.filter((r) => r.id === scoreEdit.studentId), ...matches]
     : matches).map((student) => ({ id: student.id, name: `${student.fullName} · ${student.code}` }));
 
+  const selectedAssessment = scoreEdit ? scopedAssessments.find((assessment) => assessment.studentId === scoreEdit.studentId && assessment.subject === scoreEdit.subject) : undefined;
+  const selectedRank = scoreEdit ? ranked.find((row) => row.studentId === scoreEdit.studentId) : undefined;
   const editor = scoreEdit && scoreDraft ? (
-    <Editor title={`${e.addScore} · ${className(effectiveClassId, levelId)}`} close={() => { if (!busy) setScoreEdit(null); }} submit={saveScore} busy={busy}>
+    <Editor title={`${selectedAssessment ? e.editScore : e.addScore} · ${className(effectiveClassId, levelId)}`} close={() => { if (!busy) setScoreEdit(null); }} submit={saveScore} busy={busy}>
+      {selectedAssessment && <section aria-label={e.enteredScores} className="space-y-3 rounded-xl border bg-muted/30 p-3">
+        <h2 className="font-semibold text-navy">{studentName(selectedAssessment.studentId)} · {selectedAssessment.subject}</h2>
+        <dl className="grid grid-cols-2 gap-3 text-sm">
+          <div><dt className="text-muted-foreground">{e.rank}</dt><dd className="font-medium">{selectedRank?.rank ?? "—"}</dd></div>
+          <div><dt className="text-muted-foreground">{e.level}</dt><dd className="font-medium">{selectedRank ? e.levels[selectedRank.level] : "—"}</dd></div>
+          {selectedAssessment.items?.length ? selectedAssessment.items.map((item) => <div key={item.id} className="min-w-0"><dt className="break-words text-muted-foreground">{item.label}</dt><dd className="font-medium">{item.score} / {item.max}</dd></div>) : <>
+            <div><dt className="text-muted-foreground">{e.coursework}</dt><dd className="font-medium">{selectedAssessment.coursework} / 40</dd></div>
+            <div><dt className="text-muted-foreground">{e.exam}</dt><dd className="font-medium">{selectedAssessment.exam} / 60</dd></div>
+          </>}
+          <div className="col-span-2 border-t pt-2"><dt className="text-muted-foreground">{e.score100}</dt><dd className="font-semibold">{finalScore(selectedAssessment)} / 100</dd></div>
+        </dl>
+      </section>}
       {!assignedLessons.length && <p role="alert" className="rounded-xl bg-accent p-3 text-sm text-navy">{e.noAssignedClasses}</p>}
       <Field label={e.searchStudent} htmlFor="score-student-search"><Input id="score-student-search" type="search" className="tap min-h-11" value={search} onChange={(event) => setSearch(event.target.value)} placeholder={e.searchStudent} /></Field>
       {search.trim() && !matches.length && <p className="text-sm text-muted-foreground">{e.noStudentMatch}</p>}
@@ -163,13 +181,8 @@ function TeacherScores({ quick }: { quick?: Quick | undefined }) {
       <p className="text-sm text-muted-foreground">{e.rankRule}</p>
       <Records headers={[e.rank, e.student, e.score100, e.level]} emptyTitle={e.noScores} rows={ranked.filter((row) => !listSearch.trim() || listIds.has(row.studentId)).map((row) => ({
         id: row.studentId,
+        onOpen: () => openRankedScore(row.studentId),
         cells: [String(row.rank), studentName(row.studentId), String(row.score), e.levels[row.level]],
-      }))} />
-      <h2 className="font-semibold text-navy">{e.enteredScores}</h2>
-      <Records headers={[e.student, e.subject, e.final, ""]} emptyTitle={e.noEntered} rows={entered.map((a) => ({
-        id: a.id,
-        onOpen: () => editScore(a),
-        cells: [studentName(a.studentId), a.subject, String(finalScore(a)), <Button type="button" variant="outline" size="sm" className="tap" aria-label={`${e.editScore} — ${studentName(a.studentId)} — ${a.subject}`} onClick={() => editScore(a)}><Pencil className="h-4 w-4" />{e.editScore}</Button>],
       }))} />
     </section>
     <Fab label={e.addScore} onClick={openScore} />

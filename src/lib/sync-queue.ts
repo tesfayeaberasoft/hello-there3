@@ -1,4 +1,5 @@
 import type { Assessment, LessonSchedule, SchoolClass } from "@/types/models";
+import type { ScorePublication } from '@/lib/rules/score-publication';
 import type { Phase3Mutation } from "@/types/phase3";
 /**
  * Offline sync queue persisted in IndexedDB. Each record carries a device-generated `clientUuid`
@@ -11,12 +12,15 @@ import { api, usingMockApi, type ApiResult, type AssetIssueInput, type Attendanc
 import { useDb } from "@/stores/db";
 import { isOnlineNow } from "@/hooks/use-online";
 import { uuid } from "@/lib/format";
-import type { OrganizationChange, SyncItem, SyncKind, TaskStatus } from "@/types/models";
+import type { Announcement, OrganizationChange, SyncItem, SyncKind, TaskStatus } from "@/types/models";
 import type { ReturnInput } from "@/lib/rules/assets";
 import { useAuth } from "@/stores/auth";
 import { useTenant } from "@/stores/tenant";
 import { DEFAULT_TENANT_SLUG } from "@/lib/rules/tenant-data";
 import { LEGACY_QUEUE_KEY, itemsForScope, queueKey, stampItem, withStatus, type SyncScope } from "@/lib/rules/tenant-isolation";
+import type { LeadershipAssignment, LeadershipPolicy, LeadershipPosition } from "@/features/leadership/types/leadership.types";
+import type { LeadershipAccountStatusInput, LeadershipPasswordResetInput, LeadershipProfileUpdateInput, MemberExitInput, MemberReactivationInput } from "@/services/api";
+import type { StudentDocument } from "@/features/membership/types/membership.types";
 
 /** Current (tenant, user) scope from the session; root/legacy routes use tenant null. */
 export function currentScope(): SyncScope {
@@ -26,6 +30,7 @@ export function currentScope(): SyncScope {
 }
 
 export type SyncPayload =
+  | { kind: 'score_publish'; data: ScorePublication }
   | { kind: "attendance"; data: AttendanceInput }
   | { kind: "attendance_correct"; data: AttendanceCorrectionInput }
   | { kind: "organization_save"; data: OrganizationChange }
@@ -35,13 +40,27 @@ export type SyncPayload =
   | { kind: "finance_payment"; data: FinancePaymentInput }
   | { kind: "phase3_save"; data: Phase3Mutation }
   | { kind: "phase3_read"; data: { id: string } }
+  | { kind: "announcement_save"; data: { announcement: Announcement } }
   | { kind: "class_save"; data: SchoolClass }
   | { kind: "assessment_save"; data: Omit<Assessment, "id" | "tenant_id"> }
   | { kind: "schedule_save"; data: Omit<LessonSchedule, "id" | "tenant_id"> & { id?: string } }
-  | { kind: "schedule_remove"; data: { id: string } };
+  | { kind: "schedule_remove"; data: { id: string } }
+  | { kind: "member_archive"; data: MemberExitInput }
+  | { kind: "member_reactivate"; data: MemberReactivationInput }
+  | { kind: "membership_document_upload"; data: StudentDocument }
+  | { kind: "membership_document_archive"; data: StudentDocument }
+  | { kind: "leadership_assign"; data: Omit<LeadershipAssignment, "tenant_id" | "status"> }
+  | { kind: "leadership_transfer"; data: { assignmentId: string; assignment: Omit<LeadershipAssignment, "tenant_id" | "status" | "startDate" | "endDate" | "reason" | "transferredToId"> & { transferDate: string } } }
+  | { kind: "leadership_end"; data: { assignmentId: string; input: { endDate: string; status: "completed" | "removed"; reason: string; approvedBy?: string; notes?: string } } }
+  | { kind: "leadership_policy_save"; data: Omit<LeadershipPolicy, "tenant_id"> }
+  | { kind: "leadership_position_save"; data: Omit<LeadershipPosition, "tenant_id"> }
+  | { kind: "leadership_account_status"; data: LeadershipAccountStatusInput }
+  | { kind: "leadership_profile_update"; data: LeadershipProfileUpdateInput }
+  | { kind: "leadership_password_reset"; data: LeadershipPasswordResetInput };
 
 function send(p: SyncPayload, clientUuid: string): Promise<ApiResult<unknown>> {
   switch (p.kind) {
+    case 'score_publish': return api.publications.publish(p.data, clientUuid);
     case "organization_save": return api.organization.save(p.data, clientUuid);
     case "attendance_correct": return api.attendance.correct(p.data, clientUuid);
     case "phase3_save": return api.phase3.save(p.data,clientUuid);
@@ -50,6 +69,7 @@ function send(p: SyncPayload, clientUuid: string): Promise<ApiResult<unknown>> {
     case "schedule_save": return api.schedules.save(p.data, clientUuid);
     case "schedule_remove": return api.schedules.remove(p.data.id, clientUuid);
     case "phase3_read": return api.phase3.read(p.data.id,clientUuid);
+    case "announcement_save": return api.announcements.save(p.data.announcement, clientUuid);
     case "attendance":
       return api.attendance.submit({ ...p.data, clientUuid });
     case "task_update":
@@ -60,6 +80,37 @@ function send(p: SyncPayload, clientUuid: string): Promise<ApiResult<unknown>> {
       return api.assets.return(p.data.issueId, p.data.input, clientUuid);
     case "finance_payment":
       return api.finance.recordPayment(p.data, clientUuid);
+    case "member_archive": return api.membership.exit(p.data, clientUuid);
+    case "member_reactivate": return api.membership.reactivate(p.data, clientUuid);
+    case "membership_document_upload": return api.membership.uploadDocument(p.data, clientUuid);
+    case "membership_document_archive": return api.membership.archiveDocument(p.data, clientUuid);
+    case "leadership_assign": return api.leadership.assign(p.data, clientUuid);
+    case "leadership_transfer": return api.leadership.transfer(p.data.assignmentId, p.data.assignment, clientUuid);
+    case "leadership_end": return api.leadership.end(p.data.assignmentId, p.data.input, clientUuid);
+    case "leadership_policy_save": return api.leadership.savePolicy(p.data, clientUuid);
+    case "leadership_position_save": return api.leadership.savePosition(p.data, clientUuid);
+    case "leadership_account_status": return api.leadership.setAccountStatus(p.data, clientUuid);
+    case "leadership_profile_update": return api.leadership.updateLeaderProfile(p.data, clientUuid);
+    case "leadership_password_reset": return api.leadership.resetStudentPassword(p.data, clientUuid);
+  }
+}
+
+function applyMembershipMutation(payload: SyncPayload) {
+  const db = useDb.getState();
+  switch (payload.kind) {
+    case "member_archive": return db.archiveStudentMember(payload.data);
+    case "member_reactivate": return db.reactivateStudentMember(payload.data);
+    case "membership_document_upload": return db.saveStudentDocument(payload.data);
+    case "membership_document_archive": return db.archiveStudentDocument(payload.data.id);
+    case "leadership_assign": return db.assignStudentLeader(payload.data);
+    case "leadership_transfer": return db.transferStudentLeader(payload.data.assignmentId, payload.data.assignment);
+    case "leadership_end": return db.endStudentLeadership(payload.data.assignmentId, payload.data.input);
+    case "leadership_policy_save": return db.saveLeadershipPolicy(payload.data);
+    case "leadership_position_save": return db.saveLeadershipPosition(payload.data);
+    case "leadership_account_status": return db.setLeaderAccountActive(payload.data.studentId, payload.data.active, payload.data.reason);
+    case "leadership_profile_update": return db.updateLeaderProfile(payload.data.studentId, payload.data);
+    case "leadership_password_reset": return db.resetLeaderPassword(payload.data.studentId, payload.data.temporaryPassword);
+    default: return null;
   }
 }
 
@@ -96,10 +147,20 @@ export const useSyncQueue = create<SyncState>()((set, get) => {
     const res = await send(item.payload as SyncPayload, item.clientUuid);
     if (res.ok) {
       update(item.clientUuid, { status: "synced" });
+      const payload = item.payload as SyncPayload;
+      if (payload.kind === "membership_document_upload") {
+        useDb.getState().setStudentDocumentSyncStatus(payload.data.id, "synced");
+      } else if (payload.kind === "membership_document_archive") {
+        useDb.getState().setStudentDocumentSyncStatus(payload.data.id, "synced");
+      }
       return true;
     }
     const patch: Partial<SyncItem> = { status: res.conflict ? "conflict" : "error", error: res.error };
     update(item.clientUuid, patch);
+    const payload = item.payload as SyncPayload;
+    if (res.conflict && payload.kind === "membership_document_upload") {
+      useDb.getState().setStudentDocumentSyncStatus(payload.data.id, "conflict");
+    }
     return false;
   };
 
@@ -204,13 +265,20 @@ export async function submitOrQueue(payload: SyncPayload, label: string): Promis
         : payload.kind === "organization_save" ? db.applyOrganizationChange(payload.data)
         : payload.kind === "class_save" ? db.saveClass(payload.data)
         : payload.kind === "assessment_save" ? db.saveAssessment(payload.data)
+        : payload.kind === 'score_publish' ? db.publishScores(payload.data)
         : payload.kind === "schedule_save" ? db.saveSchedule(payload.data)
         : payload.kind === "schedule_remove" ? db.removeSchedule(payload.data.id)
-        : payload.kind === "attendance_correct" ? db.correctAttendance(payload.data.id, payload.data.records, payload.data.reason) : null;
+        : payload.kind === "attendance_correct" ? db.correctAttendance(payload.data.id, payload.data.records, payload.data.reason)
+        : payload.kind === "announcement_save" ? db.saveAnnouncement(payload.data.announcement) : null;
       if (result && !result.ok) {
         useSyncQueue.getState().discard(item.clientUuid);
         return { ok: false, error: result.error, conflict: false };
       }
+    }
+    const membershipResult = applyMembershipMutation(payload);
+    if (membershipResult && !membershipResult.ok) {
+      useSyncQueue.getState().discard(item.clientUuid);
+      return { ok: false, error: membershipResult.error, conflict: false };
     }
     return { ok: true, queued: true };
   };
@@ -218,10 +286,30 @@ export async function submitOrQueue(payload: SyncPayload, label: string): Promis
     return queueLocally();
   }
   const res = await send(payload, uuid());
-  if (res.ok) return { ok: true, queued: false };
+  if (res.ok) {
+    if (payload.kind === "announcement_save") {
+      const saved = useDb.getState().saveAnnouncement(payload.data.announcement);
+      if (!saved.ok) return { ok: false, error: saved.error, conflict: false };
+    }
+    if (!usingMockApi()) {
+      const local = applyMembershipMutation(payload);
+      if (local && !local.ok) return { ok: false, error: local.error, conflict: false };
+    }
+    if (payload.kind === "membership_document_upload" || payload.kind === "membership_document_archive") {
+      useDb.getState().setStudentDocumentSyncStatus(payload.data.id, "synced");
+    }
+    return { ok: true, queued: false };
+  }
   if (res.status === 0) {
     // Network failed mid-request: keep it safe in the queue.
     return queueLocally();
+  }
+  if (res.conflict && payload.kind === "membership_document_upload") {
+    const saved = useDb.getState().saveStudentDocument({ ...payload.data, syncStatus: "conflict" });
+    if (!saved.ok) return { ok: false, error: saved.error, conflict: true };
+    useDb.getState().setStudentDocumentSyncStatus(payload.data.id, "conflict");
+  } else if (res.conflict && payload.kind === "membership_document_archive") {
+    useDb.getState().setStudentDocumentSyncStatus(payload.data.id, "conflict");
   }
   return { ok: false, error: res.error, conflict: !!res.conflict };
 }
