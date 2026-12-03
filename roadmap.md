@@ -1,5 +1,10 @@
 # SSMS Roadmap
 
+## Current request: student dashboard cleanup and operational department access
+- [ ] Remove student summary card without changing profile access
+- [ ] Open existing operational tools for active, tenant-scoped department assignments without changing student identity
+- [ ] Add access regressions, run full tests, inspect automatic checks, verify signed-in desktop/phone flows, and commit
+
 ## Current request: teacher row-click score editing
 - [x] Remove row actions and open the existing Amharic score editor directly from score rows/cards
 - [ ] Verify dialog corrections, cancellation, offline persistence, isolation, full tests and automatic checks; commit
