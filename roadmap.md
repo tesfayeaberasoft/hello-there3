@@ -1,5 +1,10 @@
 # SSMS Roadmap
 
+## Current request: separate Development dashboard and projects selection
+- [ ] Give Development projects a distinct URL tab and exclusive navigation selection
+- [ ] Render the existing Development dashboard at department home, retaining scoped operational actions
+- [ ] Run regressions and full tests, inspect automatic checks, verify signed-in 390px/1440px navigation and commit
+
 ## Current request: department-head announcement workspaces
 - [ ] Grant announcement publishing to active Communication, Arts, Mezmur and Development student leaders
 - [ ] Separate student-targeted messages from sent and leadership-scoped department messages

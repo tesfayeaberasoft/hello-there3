@@ -22,6 +22,7 @@ import { t } from "@/i18n";
 import { useTenantContext } from "@/context/tenant";
 import { tenantBranding } from "@/lib/rules/tenant-data";
 import { SCHOOL_NAME } from "@/data/mock";
+import { departmentNavActive } from '@/lib/rules/department-navigation';
 
 function useBranding() {
   return tenantBranding(useTenantContext()?.school, SCHOOL_NAME);
@@ -32,13 +33,13 @@ function useActive() {
   const search: Record<string, unknown> = useRouterState({ select: (s) => s.location.search });
   const tab = search["tab"];
   const scope = useScopedPath();
-  return (to: string, itemTab?: string) => {
+  return (to: string, itemTab?: string, itemDepartment?: string) => {
     const p = scope(to);
     const onPath = pathname === p || pathname.startsWith(`${p}/`);
     if (!onPath) return false;
     if (!["/membership","/education","/mezmur","/arts","/communication","/secretary","/department"].includes(to)) return true;
     // Department sections share one page; tell them apart by ?tab= (no tab = department home).
-    return (itemTab ?? "") === (typeof tab === "string" ? tab : "");
+    return departmentNavActive(itemTab, tab, itemDepartment, search['d']);
   };
 }
 
@@ -65,7 +66,7 @@ function SidebarLinks({ items, collapsed }: { items: NavItem[]; collapsed: boole
             )}
             <ul className="space-y-1">
               {list.map((item) => {
-                const active = isActive(item.to, item.tab);
+                const active = isActive(item.to, item.tab, item.dept);
                 const Icon = item.icon;
                 return (
                   <li key={item.key}>
@@ -146,7 +147,7 @@ function MoreSheet({ open, onOpenChange, items }: { open: boolean; onOpenChange:
                   <ul className="grid grid-cols-3 gap-2 min-[400px]:grid-cols-4">
                     {list.map((item) => {
                       const Icon = item.icon;
-                      const active = isActive(item.to, item.tab);
+                      const active = isActive(item.to, item.tab, item.dept);
                       return (
                         <li key={item.key}>
                           <Link
@@ -328,7 +329,7 @@ export function AppShell({ children }: { children: ReactNode }) {
       <nav className="fixed inset-x-0 bottom-0 z-40 bg-card/95 pb-safe shadow-bar backdrop-blur md:hidden" aria-label={t.nav.menu}>
         <ul className="grid grid-cols-5">
           {primary.map((item) => {
-            const active = isActive(item.to, item.tab);
+            const active = isActive(item.to, item.tab, item.dept);
             const Icon = item.icon;
             return (
               <li key={item.key} className="min-w-0">

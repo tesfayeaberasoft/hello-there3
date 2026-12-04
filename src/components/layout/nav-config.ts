@@ -213,6 +213,7 @@ export function leadershipNavFor(assignment: RoleHolder | undefined, departments
     label: index === 0 ? t.studentLeadership.nav.overview : item.label,
     short: index === 0 ? t.studentLeadership.nav.overview : item.label,
     ...(item.to === '/attendance' ? { tab: 'membership-attendance' } : {}),
+    ...(key === 'development' && item.key === 'development' ? { tab: 'projects' } : {}),
   }));
   const announcementItem: NavItem[] = assignmentPermissions(assignment, departments).includes('communication.announcements.manage') ? [{
     key: 'ld-announcements', to: '/announcements', dept, label: t.nav.announcements, short: t.nav.announcementsShort,
