@@ -1,4 +1,5 @@
 import {
+  ArrowLeft,
   ArrowRightLeft,
   BarChart3,
   Building2,
@@ -221,4 +222,21 @@ export function leadershipNavFor(assignment: RoleHolder | undefined, departments
   }] : [];
   return [...mapped, ...announcementItem, { key: 'ld-report', to: '/department', tab: 'department-report', dept,
     label: t.nav.reports, short: t.nav.reports, icon: BarChart3, perm: 'reports.view', accent: 'teal', group: 'department' }];
+}
+
+function backToStudentNav(): NavItem {
+  return { key: 'ld-back', to: '/dashboard', label: t.studentLeadership.backToStudent,
+    short: t.nav.dashboard, icon: ArrowLeft, perm: 'dashboard.view', accent: 'brand', group: 'main' };
+}
+
+/** Student leaders see management links only after explicitly entering their department workspace. */
+export function workspaceNavFor(role: Role | undefined, inDepartment: boolean, assignment: RoleHolder | undefined, departments: readonly Department[], today = todayIso()): NavItem[] {
+  if (role !== 'student' || !inDepartment) return navFor(role);
+  return [...leadershipNavFor(assignment, departments, today), backToStudentNav()];
+}
+
+/** The phone shortcuts follow the same explicit student/department workspace switch. */
+export function workspacePrimaryNavFor(role: Role | undefined, inDepartment: boolean, assignment: RoleHolder | undefined, departments: readonly Department[], today = todayIso()): NavItem[] {
+  if (role !== 'student' || !inDepartment) return primaryNavFor(role);
+  return [...leadershipNavFor(assignment, departments, today).slice(0, 3), backToStudentNav()];
 }

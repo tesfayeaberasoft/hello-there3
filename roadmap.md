@@ -1,5 +1,10 @@
 # SSMS Roadmap
 
+## Current request: hide department menus in student view
+- [ ] Show only student navigation until an active leader explicitly opens the department dashboard
+- [ ] Restore department navigation in department mode and hide it again after returning to the student dashboard
+- [ ] Add regressions, run the full suite, verify signed-in 390px/1440px navigation and overflow, and commit
+
 ## Current request: separate Development dashboard and projects selection
 - [ ] Give Development projects a distinct URL tab and exclusive navigation selection
 - [ ] Render the existing Development dashboard at department home, retaining scoped operational actions

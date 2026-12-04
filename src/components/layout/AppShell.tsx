@@ -1,6 +1,6 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { Link, useRouterState } from "@tanstack/react-router";
-import { ArrowLeft, ChevronsLeft, ChevronsRight, CloudOff, LayoutGrid, LogOut, RefreshCw, X } from "lucide-react";
+import { ChevronsLeft, ChevronsRight, CloudOff, LayoutGrid, LogOut, RefreshCw, X } from "lucide-react";
 import { Drawer as Vaul } from "vaul";
 import { toast } from "sonner";
 import { SchoolLogo } from "@/components/brand/SchoolLogo";
@@ -8,7 +8,7 @@ import { NotificationBell } from "./NotificationBell";
 import { SyncDrawer } from "./SyncDrawer";
 import { UserMenu, useAskLogout } from "./UserMenu";
 import { UserAvatar } from "@/components/common/UserAvatar";
-import { NAV, homeNavPath, leadershipNavFor, navFor, primaryNavFor, type NavItem } from "./nav-config";
+import { NAV, homeNavPath, workspaceNavFor, workspacePrimaryNavFor, type NavItem } from "./nav-config";
 import { useMyLeadership } from "@/components/leadership/use-my-leadership";
 import { useDb } from "@/stores/db";
 import { useCurrentUser } from "@/hooks/use-session";
@@ -198,13 +198,10 @@ export function AppShell({ children }: { children: ReactNode }) {
   const chosenDept = typeof shellSearch["d"] === "string" ? shellSearch["d"] : undefined;
   const pathname = useRouterState({ select: s => s.location.pathname });
   const selectedAssignment = chosenDept ? assignments.find(h => h.departmentId === chosenDept) : assignments[0];
-  const inDepartment = pathname === scope('/department') || (pathname === scope('/announcements') && !!selectedAssignment);
-  const departmentItems = leadershipNavFor(selectedAssignment, departments);
-  const backToStudent: NavItem = { key: 'ld-back', to: '/dashboard', label: t.studentLeadership.backToStudent,
-    short: t.nav.dashboard, icon: ArrowLeft, perm: 'dashboard.view', accent: 'brand', group: 'main' };
-  // Department management appears only while the student holds an active assignment.
-  const items = inDepartment && user?.role === 'student' ? [...departmentItems, backToStudent] : [...navFor(user?.role), ...departmentItems];
-  const primary = inDepartment && user?.role === 'student' ? [...departmentItems.slice(0, 3), backToStudent] : primaryNavFor(user?.role);
+  const inDepartment = pathname === scope('/department') || (pathname === scope('/announcements') && !!chosenDept);
+  // Holding a leadership assignment alone never adds management links to the student menu.
+  const items = workspaceNavFor(user?.role, inDepartment, selectedAssignment, departments);
+  const primary = workspacePrimaryNavFor(user?.role, inDepartment, selectedAssignment, departments);
   const signOut = useAskLogout();
   const wide = !collapsed;
 
