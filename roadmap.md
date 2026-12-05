@@ -1,5 +1,11 @@
 # SSMS Roadmap
 
+## Current request: student teaching access, external teachers and department announcements
+- [ ] Show የመምህርነቴ ገጽ for active student-teachers and open the scoped teaching workspace
+- [ ] Auto-provision unique external teacher credentials; add reset, edit and suspend while protecting student-linked profiles
+- [ ] Add Chairperson-to-department-head delivery and teacher regressions
+- [ ] Run full Vitest/typecheck/build, verify 390/768/1440px flows and overflow, inspect automatic checks and commit
+
 ## Current request: spacious leadership row dialogs
 - [ ] Widen the leader detail and follow-up action dialogs and refine spacing without changing workflows
 - [ ] Update leadership dialog regressions and run the full Vitest suite

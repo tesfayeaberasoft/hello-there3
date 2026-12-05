@@ -1,7 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { navFor } from "@/components/layout/nav-config";
 import { assignedClassesForTeacher, canAssignTeachers, classSchedule, finalScore, rankClass, searchRoster, teacherCanEnterScore, validScore } from "@/lib/rules/education";
-import { credentialError, staffUsers } from "@/lib/rules/accounts";
+import { staffUsers } from "@/lib/rules/accounts";
 import { checkTenantLogin, inTenant } from "@/lib/rules/login";
 import { submitOrQueue, useSyncQueue } from "@/lib/sync-queue";
 import { useAuth } from "@/stores/auth";
@@ -119,31 +119,55 @@ describe("4. searchable students and flexible assessment points", () => {
   });
 });
 
-describe("5. pending teachers and chairperson-assigned credentials", () => {
-  const register = () => {
+describe("5. automatic external-teacher credentials and management", () => {
+  const register = (fullName = "አዲስ መምህር") => {
     signIn(head);
-    const result = useDb.getState().saveTeacher({ fullName: "አዲስ መምህር", phone: "", gender: "F", status: "active", classIds: ["c1"], joinDate: "2026-01-01" });
+    const result = useDb.getState().saveTeacher({ fullName, phone: "0911000000", gender: "F", status: "active", classIds: ["c1"], joinDate: "2026-01-01" });
     if (!result.ok || !result.value.userId) throw new Error("Teacher registration failed");
-    return result.value.userId;
+    return result.value;
   };
-  it("creates a tenant-owned pending staff account, which the head cannot activate with credentials", () => {
-    const id = register();
-    expect(staffUsers(useDb.getState().users).find((u) => u.id === id)).toMatchObject({ role: "teacher", credentialsPending: true, active: false, tenantId: tenant.id, schoolSlug: tenant.slug });
-    expect(useDb.getState().setUserCredentials(id, "new.teacher", "Test-9876").ok).toBe(false);
-    expect(useDb.getState().resetPassword(id)).toBe("");
+  const login = (username: string, password: string, school = tenant) => checkTenantLogin({ users: useDb.getState().users, students: [], username, password, tenant: school, fallbackPassword: "demo", maxFailed: 5, newId: () => "new", today: "2026-01-01" });
+  it("creates a unique valid username and an immediately usable initial password", () => {
+    const created = register();
+    const account = staffUsers(useDb.getState().users).find((u) => u.id === created.userId);
+    expect(account).toMatchObject({ role: "teacher", username: "teacher002", active: true, teacherOnly: true, mustChangePassword: true, tenantId: tenant.id, schoolSlug: tenant.slug });
+    expect(account?.credentialsPending).toBeUndefined();
+    expect(account?.username).not.toMatch(/\s/);
+    expect(account?.password).toHaveLength(10);
+    expect(login(account!.username, account!.password!).ok).toBe(true);
+    expect(login(account!.username, account!.password!, { id: "other", slug: "other" }).ok).toBe(false);
   });
-  it("lets the chairperson set and reset credentials; old passwords and other schools cannot sign in", () => {
-    const id = register();
-    signIn(manager);
-    expect(useDb.getState().setUserCredentials(id, "New.Teacher", "Test-9876").ok).toBe(true);
-    const login = (password: string, school = tenant) => checkTenantLogin({ users: useDb.getState().users, students: [], username: "new.teacher", password, tenant: school, fallbackPassword: "demo", maxFailed: 5, newId: () => "new", today: "2026-01-01" });
-    expect(login("Test-9876").ok).toBe(true);
-    expect(login("Test-9876", { id: "other", slug: "other" }).ok).toBe(false);
-    expect(useDb.getState().setUserCredentials(id, "new.teacher", "Reset-123").ok).toBe(true);
-    expect(login("Test-9876").ok).toBe(false);
-    expect(login("Reset-123").ok).toBe(true);
-    expect(credentialError(useDb.getState().users, id, "chair", "Reset-123")).toBe("username_taken");
-    expect(credentialError(useDb.getState().users, id, "new.teacher", "123")).toBe("password_short");
+  it("lets the education head reset an external password and rejects the old one", () => {
+    const created = register();
+    const account = useDb.getState().users.find((u) => u.id === created.userId)!;
+    const previous = account.password!;
+    const replacement = useDb.getState().resetPassword(account.id);
+    expect(replacement).toHaveLength(10);
+    expect(replacement).not.toBe(previous);
+    expect(login(account.username, previous).ok).toBe(false);
+    expect(login(account.username, replacement).ok).toBe(true);
+  });
+  it("edits external details and suspends/reactivates both teaching and sign-in access", () => {
+    const created = register();
+    const suspended = useDb.getState().saveTeacher({ ...created, fullName: "የተስተካከለ መምህር", phone: "0922000000", status: "inactive" });
+    expect(suspended.ok).toBe(true);
+    expect(useDb.getState().users.find((u) => u.id === created.userId)).toMatchObject({ fullName: "የተስተካከለ መምህር", phone: "0922000000", active: false });
+    const account = useDb.getState().users.find((u) => u.id === created.userId)!;
+    expect(login(account.username, account.password!).ok).toBe(false);
+    expect(useDb.getState().saveTeacher({ ...created, status: "active" }).ok).toBe(true);
+    expect(useDb.getState().users.find((u) => u.id === created.userId)?.active).toBe(true);
+  });
+  it("protects a linked student's personal profile while allowing class reassignment without a second account", () => {
+    const studentAccount: User = { ...account("student-account", "student"), studentId: student.id, fullName: student.fullName, phone: student.phone };
+    const linked: Teacher = { ...teacher, id: "student-teacher", userId: studentAccount.id, studentId: student.id, fullName: student.fullName };
+    useDb.setState({ users: [manager, head, studentAccount], teachers: [linked], classes: [{ ...cls, teacherIds: [studentAccount.id] }] });
+    signIn(head);
+    const result = useDb.getState().saveTeacher({ ...linked, fullName: "የተቀየረ ስም", phone: "0999999999", gender: "F", joinDate: "2030-01-01", classIds: [], levelKeys: [] });
+    expect(result.ok).toBe(true);
+    expect(result.ok && result.value).toMatchObject({ fullName: student.fullName, phone: student.phone, gender: student.gender, joinDate: linked.joinDate, classIds: [] });
+    expect(useDb.getState().users.filter((u) => u.studentId === student.id)).toHaveLength(1);
+    expect(useDb.getState().users.find((u) => u.id === studentAccount.id)).toMatchObject({ role: "student", fullName: student.fullName, active: true });
+    expect(useDb.getState().classes[0]?.teacherIds).toEqual([]);
   });
   it("rejects a school mismatch in either identifier or the active session", () => {
     expect(inTenant({ tenantId: tenant.id, schoolSlug: "other" }, tenant)).toBe(false);

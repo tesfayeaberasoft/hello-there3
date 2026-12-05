@@ -1,7 +1,16 @@
 import type { Student, Teacher, User } from '@/types/models';
 import { inTenant, type LoginTenant } from './login';
+import { uniqueUsername } from './student-username';
 
 export type TeacherInput = Omit<Teacher, 'id' | 'tenant_id' | 'code'> & { id?: string };
+
+/** Safe, unique external-teacher login derived from the tenant-owned teacher code. */
+export function externalTeacherUsername(code: string, users: readonly User[], tenantId: string): string {
+  const digits = code.replace(/\D/g, '');
+  const base = `teacher${digits || '1'}`.slice(0, 32);
+  const taken = users.filter(user => !user.tenantId || user.tenantId === tenantId).map(user => user.username);
+  return uniqueUsername(base, taken);
+}
 
 /** Student selection never provisions or changes an account. */
 export function studentTeacherIdentity(studentId: string, students: readonly Student[], users: readonly User[], teachers: readonly Teacher[], tenant: LoginTenant, teacherId?: string) {

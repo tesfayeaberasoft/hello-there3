@@ -1,5 +1,5 @@
 import { cleanOrphanDepartmentHeads } from "@/lib/rules/department-head-cleanup";
-import { studentTeacherIdentity, studentTeachingActor } from "@/lib/rules/teacher-registration";
+import { externalTeacherUsername, studentTeacherIdentity, studentTeachingActor } from "@/lib/rules/teacher-registration";
 import type { Phase3Record } from "@/types/phase3";
 import type { MembershipEnrollment, MembershipEvent, StudentDocument } from "@/features/membership/types/membership.types";
 import type { LeadershipAssignment, LeadershipPolicy, LeadershipPosition } from "@/features/leadership/types/leadership.types";
@@ -1070,7 +1070,13 @@ export const useDb = create<DbState>()(
         resetPassword: (id) => {
           const state = get();
           const target = state.users.find((user) => user.id === id);
-          if (target?.role === "teacher" && (!can(schoolActor(state)?.role, "admin.users") || (state.tenantSlug && !inTenant(target, { id: state.tenantId ?? DEFAULT_TENANT_ID, slug: state.tenantSlug })))) return "";
+          if (target?.role === "teacher") {
+            const actor = schoolActor(state);
+            const tenantId = state.tenantId ?? DEFAULT_TENANT_ID;
+            const externalTeacher = state.teachers.some(row => row.userId === id && row.tenant_id === tenantId && !row.studentId);
+            const allowed = can(actor?.role, "admin.users") || (externalTeacher && canAssignTeachers(actor?.role));
+            if (!allowed || (state.tenantSlug && !inTenant(target, { id: tenantId, slug: state.tenantSlug }))) return "";
+          }
           const temp = generateTempPassword();
           set((s) => ({ users: s.users.map((u) => (u.id === id ? { ...u, password: temp, failedLogins: 0, mustChangePassword: true } : u)) }));
           const linked = get().users.find((x) => x.id === id)?.studentId;
@@ -1588,19 +1594,23 @@ export const useDb = create<DbState>()(
           const taken = new Set(s.teachers.map((x) => x.code));
           let n = s.teachers.length + 1;
           while (taken.has(`መም-${String(n).padStart(3, "0")}`)) n++;
-          const teacher: Teacher = { ...input, ...(linkedId ? { userId: linkedId } : {}), ...(studentId ? { studentId } : {}), id: existing?.id ?? uuid(), tenant_id: tid, code: existing?.code ?? `መም-${String(n).padStart(3, "0")}` };
-          // A newly registered teacher without a login gets a pending account in the chairperson's Users list.
-          let pending: User | undefined;
+          const protectedStudentProfile = existing?.studentId ? {
+            fullName: existing.fullName, phone: existing.phone, gender: existing.gender, joinDate: existing.joinDate,
+          } : {};
+          const teacher: Teacher = { ...input, ...protectedStudentProfile, ...(linkedId ? { userId: linkedId } : {}), ...(studentId ? { studentId } : {}), id: existing?.id ?? uuid(), tenant_id: tid, code: existing?.code ?? `መም-${String(n).padStart(3, "0")}` };
+          // External teachers receive one ready-to-use account; linked students retain their existing identity.
+          let account: User | undefined;
           if (!existing && !teacher.userId) {
-            pending = {
-              id: uuid(), username: "", fullName: teacher.fullName.trim(), email: "", phone: teacher.phone, role: "teacher", active: false,
-              credentialsPending: true, teacherOnly: true, failedLogins: 0, classIds: [...teacher.classIds], tenantId: tid, ...(s.tenantSlug ? { schoolSlug: s.tenantSlug } : {}), createdAt: todayIso(),
+            account = {
+              id: uuid(), username: externalTeacherUsername(teacher.code, s.users, tid), password: generateTempPassword(), mustChangePassword: true,
+              fullName: teacher.fullName.trim(), email: "", phone: teacher.phone, role: "teacher", active: teacher.status === "active",
+              teacherOnly: true, failedLogins: 0, classIds: [...teacher.classIds], tenantId: tid, ...(s.tenantSlug ? { schoolSlug: s.tenantSlug } : {}), createdAt: todayIso(),
             };
-            teacher.userId = pending.id;
+            teacher.userId = account.id;
           }
           set((x) => ({
             teachers: existing ? x.teachers.map((m) => (m.id === teacher.id ? teacher : m)) : [...x.teachers, teacher],
-            users: pending ? [...x.users, pending] : x.users.map((u) => u.id === teacher.userId && u.role !== "student" ? { ...u, fullName: teacher.fullName.trim(), phone: teacher.phone, classIds: [...teacher.classIds] } : u),
+            users: account ? [...x.users, account] : x.users.map((u) => u.id === teacher.userId && u.role !== "student" ? { ...u, fullName: teacher.fullName.trim(), phone: teacher.phone, classIds: [...teacher.classIds], active: teacher.status === "active" } : u),
             classes: x.classes.map((c) => !teacher.userId ? c : { ...c, teacherIds: [...c.teacherIds.filter((id) => id !== teacher.userId), ...(teacher.classIds.includes(c.id) ? [teacher.userId] : [])] }),
           }));
           audit("ትምህርትና ሥልጠና", existing ? "ማሻሻል" : "መመዝገብ", "መምህር", teacher.id, teacher.fullName);

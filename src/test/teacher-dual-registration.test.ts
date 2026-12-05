@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { am } from '@/i18n/am';
-import { studentTeacherIdentity, teacherWorkspaceAllows } from '@/lib/rules/teacher-registration';
+import { externalTeacherUsername, studentTeacherIdentity, teacherWorkspaceAllows } from '@/lib/rules/teacher-registration';
 import type { Student, User } from '@/types/models';
 
 const tenant = { id: 't1', slug: 's1' };
@@ -19,6 +19,12 @@ describe('dual teacher registration', () => {
   });
   it('rejects a student from another school', () => {
     expect(studentTeacherIdentity('st1', [student], [user], [], { id: 't2', slug: 's2' }).ok).toBe(false);
+  });
+  it('generates valid unique usernames without spaces and resolves collisions', () => {
+    const existing = [{ ...user, role: 'teacher' as const, username: 'Teacher 001 ' }, { ...user, id: 'u2', role: 'teacher' as const, username: 'teacher001' }];
+    expect(externalTeacherUsername('መም-001', existing, 't1')).toBe('teacher001-2');
+    expect(externalTeacherUsername('መም-002', existing, 't1')).toBe('teacher002');
+    expect(externalTeacherUsername('መም-001', existing, 't2')).toBe('teacher001');
   });
   it('limits an external teacher to the education page', () => {
     expect(teacherWorkspaceAllows({ role: 'teacher', teacherOnly: true }, '/s1/education')).toBe(true);

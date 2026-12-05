@@ -319,6 +319,25 @@ describe("leadership access separation", () => {
     expect(screen.queryByRole("button", { name: t.admin.users })).not.toBeInTheDocument();
   });
 
+  it("shows የመምህርነቴ ገጽ on an assigned student's dashboard and opens teaching mode", async () => {
+    const student = useDb.getState().users.find((row) => row.id === "access-student-account")!;
+    useDb.setState({
+      teachers: [{
+        id: "dashboard-student-teacher", tenant_id: schoolId, code: "መም-001", fullName: student.fullName,
+        phone: student.phone, gender: "M", status: "active", classIds: [], userId: student.id,
+        studentId: student.studentId!, joinDate: "2026-01-01",
+      }],
+    });
+    signIn(student);
+    const root = createRootRoute();
+    const route = createRoute({ getParentRoute: () => root, path: "/", component: DashboardPage });
+    const router = createRouter({ routeTree: root.addChildren([route]), history: createMemoryHistory({ initialEntries: ["/"] }) });
+    render(<RouterProvider router={router} />);
+    const action = await screen.findByTestId("dashboard-teacher-page");
+    expect(action).toHaveTextContent("የመምህርነቴ ገጽ");
+    expect(action).toHaveAttribute("href", "/education?mode=teacher");
+  });
+
   it("requires a reason and confirmation before suspending a leader account, then queues the tenant-scoped change", async () => {
     signIn(chair);
     vi.spyOn(navigator, "onLine", "get").mockReturnValue(false);
