@@ -23,7 +23,8 @@ import {
 import { t } from "@/i18n";
 import type { Accent } from "@/lib/accent";
 import { can, type Permission } from "@/lib/permissions";
-import type { Department, Role, RoleHolder } from "@/types/models";
+import type { Department, Role, RoleHolder, Teacher, User } from "@/types/models";
+import { hasTeachingResponsibility } from '@/lib/rules/teacher-registration';
 import { assignmentPermissions, departmentKey, isAssignmentActive } from "@/lib/rules/leadership-assignments";
 import { DEPARTMENT_ROLES } from "@/lib/rules/department-workspace";
 import { todayIso } from "@/lib/ethiopian-calendar";
@@ -66,6 +67,7 @@ export interface NavItem {
   tab?: string;
   /** Department a leadership item manages, carried as `?d=`. */
   dept?: string;
+  mode?: 'teacher';
 }
 
 export const NAV: NavItem[] = [
@@ -90,6 +92,12 @@ export const NAV: NavItem[] = [
   { key: "reports", to: "/reports", label: t.nav.reports, short: t.nav.reports, icon: BarChart3, perm: "reports.view", accent: "teal", group: "system" },
   { key: "admin", to: "/admin", label: t.nav.settings, short: t.nav.settingsShort, icon: Settings, perm: "admin.users", accent: "navy", group: "system" },
 ];
+
+/** Student-dashboard menus that never appear inside the teaching workspace. */
+export const STUDENT_ONLY_IN_TEACHING: readonly string[] = ["events", "mezmur", "announcements"];
+
+/** The exit link back to the student dashboard is never shown as the current page. */
+export const navLinkCanBeActive = (key?: string) => key !== 'ld-back';
 
 export const SHARED_NAV_KEYS = ["mezmur", "announcements", "events", "tasks"] as const;
 
@@ -130,6 +138,15 @@ export const TEACHER_NAV: NavItem[] = [
   { key: "classes", to: "/classes", label: t.nav.classes, short: t.nav.classes, icon: School, perm: "classes.view", accent: "teal", group: "academic" },
   { key: "attendance", to: "/attendance", label: t.nav.attendance, short: t.nav.attendanceShort, icon: ClipboardCheck, perm: "attendance.view", accent: "success", group: "academic" },
 ];
+
+/** Account-aware menus preserve student identity and restrict newly registered external teachers. */
+export function teachingNavFor(user: User | undefined, teachers: readonly Teacher[], tenantId: string | null, slug: string | null, base: NavItem[], inTeaching = false): NavItem[] {
+  const teacherItem: NavItem = { key: 't-workspace', to: '/education', label: t.phase2.education.teacherWorkspace, short: t.phase2.education.teachers, icon: NotebookPen, perm: 'education.view', accent: 'teal', group: 'academic' };
+  if (user?.teacherOnly && user.role === 'teacher') return [teacherItem];
+  if (user?.role !== 'student' || !hasTeachingResponsibility(user, teachers, tenantId, slug)) return base;
+  if (inTeaching) return [backToStudentNav(), ...navFor('teacher').filter((item) => !STUDENT_ONLY_IN_TEACHING.includes(item.key)).map((item): NavItem => ({ ...item, mode: 'teacher' }))];
+  return [...base, teacherItem];
+}
 
 export const DEVELOPMENT_NAV: NavItem[] = [
   { key: "dashboard", to: "/dashboard", label: t.nav.dashboard, short: t.nav.dashboard, icon: LayoutDashboard, perm: "dashboard.view", accent: "brand", group: "main" },
